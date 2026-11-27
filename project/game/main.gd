@@ -288,6 +288,8 @@ func _handle_events() -> void:
 				world.kill_barrel(e[1])
 				world.fx.explosion(p, 0.9, Color("ffb02e") if b.op == "gun" else Color(1.0, 0.55, 0.3))
 				world.fx.coins(p, 10)
+				if not world.cam.is_position_behind(p):
+					ui.fly_coins(world.cam.unproject_position(p), ui.hud_coin_chip, 6, 0)
 				hitstop(0.05)
 				world.kick_fov(3.0)
 				Sfx.play("explode")

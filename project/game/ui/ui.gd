@@ -31,6 +31,7 @@ var c_lock_label: Label
 var c_swatches: Array = []
 var c_go: Button
 var home_coin_chip: Control
+var hud_coin_chip: Control
 var res_coin_chip: Control
 var _auto_next: Tween
 
@@ -634,6 +635,7 @@ func show_hud(lv: Dictionary) -> void:
 	bar.add_child(hud_level)
 	var cchip := K.chip("coin", str(Game.coins()))
 	hud_coins = cchip.find_child("L", true, false)
+	hud_coin_chip = cchip
 	bar.add_child(cchip)
 	hud_prog = ProgressBar.new()
 	hud_prog.show_percentage = false
@@ -678,7 +680,7 @@ func show_hud(lv: Dictionary) -> void:
 	dc.offset_top = -300
 	dc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(dc)
-	hud_drag = K.label("<   DRAG TO RUN & STEER   >", 44, Color.WHITE, Color("2b2140"), 14)
+	hud_drag = K.label("<   HOLD & DRAG TO GO!   >", 50, Color.WHITE, Color("2b2140"), 16)
 	dc.add_child(hud_drag)
 	var tw := hud_drag.create_tween().set_loops()
 	tw.tween_property(hud_drag, "modulate:a", 0.45, 0.6)
