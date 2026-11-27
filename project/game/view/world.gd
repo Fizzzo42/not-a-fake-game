@@ -4,6 +4,9 @@ extends Node3D
 ## one toon shader + palette, particles are GPU-animated, nothing allocates per frame in the hot loops.
 
 const SLOTS := 100
+const UNIT_SCALE := 1.25
+const ENEMY_SCALE := 1.3
+const BOSS_SCALE := 1.6
 const ENEMY_CAP := 480
 const SEG_LEN := 20.0
 const FONT := preload("res://fonts/LilitaOne-Regular.ttf")
@@ -95,7 +98,7 @@ func _ready() -> void:
 		var a := float(i) * 2.39996
 		slots.append(Vector2(r * cos(a), r * sin(a) * 1.12))
 	for i in 60:
-		var r := 0.33 * sqrt(float(i) + 0.5)
+		var r := 0.4 * sqrt(float(i) + 0.5)
 		var a := float(i) * 2.39996
 		enemy_slots.append(Vector2(r * cos(a), r * sin(a)))
 	unit_pos.resize(SLOTS)
@@ -120,7 +123,7 @@ func _build_squad() -> void:
 	add_child(mi)
 	commander = MeshInstance3D.new()
 	commander.mesh = Assets.mesh("commander")
-	commander.scale = Vector3.ONE * 1.35
+	commander.scale = Vector3.ONE * 1.65
 	add_child(commander)
 	hat_mi = MeshInstance3D.new()
 	commander.add_child(hat_mi)
@@ -227,7 +230,8 @@ func build(level: Dictionary, run_sim: RunSim) -> void:
 	boss_mat = Assets.mat("char", wdef.boss, true)
 	boss_mat.set_shader_parameter("ao_height", 2.5)
 	boss_mi.material_override = boss_mat
-	boss_mi.position = Vector3(0, 0, -(sim.boss.d + 1.3))
+	boss_mi.position = Vector3(0, 0, -(sim.boss.d + 1.8))
+	boss_mi.scale = Vector3.ONE * BOSS_SCALE
 	level_root.add_child(boss_mi)
 	for gi in sim.groups.size():
 		_make_group_visual(gi)
@@ -295,7 +299,7 @@ func _label(text: String, size: int, col: Color, outline := Color(0.1, 0.1, 0.25
 	l.font = FONT
 	l.font_size = size
 	l.outline_size = maxi(12, size / 6)
-	l.pixel_size = 0.0065
+	l.pixel_size = 0.0085
 	l.text = text
 	l.modulate = col
 	l.outline_modulate = outline
@@ -443,7 +447,7 @@ func _squad_r(n: int) -> float:
 
 func group_center(gi: int) -> Vector3:
 	var g: Dictionary = sim.groups[gi]
-	var r := 0.6 if g.kind == "chonk" else 0.33 * sqrt(float(mini(g.n, 60)))
+	var r := 0.6 if g.kind == "chonk" else 0.4 * sqrt(float(mini(g.n, 60)))
 	return Vector3(g.x, 0, -(g.d + r))
 
 # ======================================================================== per frame
@@ -502,7 +506,7 @@ func _update_squad(dt: float, troops_now: int) -> void:
 			var c1 := 1.70158
 			var c3 := c1 + 1.0
 			disp = 1.0 + c3 * pow(sc - 1.0, 3.0) + c1 * pow(sc - 1.0, 2.0)
-		squad_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * maxf(disp, 0.01)), unit_pos[i]))
+		squad_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * maxf(disp * UNIT_SCALE, 0.01)), unit_pos[i]))
 	squad_mm.visible_instance_count = shown
 	commander.visible = troops_now > 0
 	commander.position = commander.position.lerp(Vector3(squad_x, 0, squad_front - 0.35), follow)
@@ -560,11 +564,11 @@ func _update_enemies(dt: float) -> void:
 			if n >= ENEMY_CAP: break
 			var s := enemy_slots[k]
 			var p := Vector3(c.x + s.x, 0, c.z + s.y)
-			blorb_mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, sin(time * 3.0 + k) * 0.25 * hop), p))
+			blorb_mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, sin(time * 3.0 + k) * 0.25 * hop).scaled(Vector3.ONE * ENEMY_SCALE), p))
 			blorb_mm.set_instance_color(n, ecol)
 			n += 1
 		lab.text = str(g.n)
-		lab.position = Vector3(c.x, 1.1 + 0.33 * sqrt(float(shown_n)) * 0.3, c.z)
+		lab.position = Vector3(c.x, 1.3 + 0.4 * sqrt(float(shown_n)) * 0.3, c.z)
 	blorb_mm.visible_instance_count = n
 
 func _update_rows(dt: float) -> void:
@@ -579,6 +583,7 @@ func _update_rows(dt: float) -> void:
 				rn.done = true
 				rn.t = 0.0
 			rn.t += dt
+			root.visible = rn.t < 0.3
 			for gi in rn.gates.size():
 				var gn: Dictionary = rn.gates[gi]
 				gn.prev.visible = false
@@ -659,23 +664,23 @@ func _update_boss(dt: float) -> void:
 	if boss_dead_t >= 0.0:
 		boss_dead_t += dt
 		var k := maxf(0.0, 1.0 - boss_dead_t * 2.0)
-		boss_mi.scale = Vector3(1.0 + (1.0 - k) * 0.4, k, 1.0 + (1.0 - k) * 0.4)
+		boss_mi.scale = Vector3(1.0 + (1.0 - k) * 0.4, k, 1.0 + (1.0 - k) * 0.4) * BOSS_SCALE
 		boss_mi.visible = k > 0.0
 		return
 	var rel: float = b.d - sim.d
 	boss_mi.visible = rel < 90.0
 	var walking: bool = b.active and rel > 1.8
 	var bob := absf(sin(time * (4.0 if walking else 1.6))) * (0.12 if walking else 0.05)
-	boss_mi.position = Vector3(0, bob, -(b.d + 1.3))
+	boss_mi.position = Vector3(0, bob, -(b.d + 1.8))
 	boss_mi.rotation.z = sin(time * 4.0) * (0.05 if walking else 0.015)
 	var s := 1.0 + 0.03 * sin(time * 2.0)
-	boss_mi.scale = Vector3(s, 2.0 - s, s)
+	boss_mi.scale = Vector3(s, 2.0 - s, s) * BOSS_SCALE
 	boss_mat.set_shader_parameter("flash", 0.45 if b.hit_t > 0.0 else 0.0)
 	b.hit_t = maxf(0.0, b.hit_t - dt)
 
 func boss_die() -> void:
 	boss_dead_t = 0.0
-	var p := boss_mi.position + Vector3(0, 1.4, 0)
+	var p := boss_mi.position + Vector3(0, 2.2, 0)
 	fx.explosion(p, 2.6, Color(1.0, 0.55, 0.25))
 	fx.coins(p, 18)
 	fx.confetti_rain(Vector3(sim.x, 0, -sim.d - 2.0), 120)
@@ -687,7 +692,7 @@ func target_point() -> Vector3:
 		"group":
 			var c := group_center(ti.i)
 			var g: Dictionary = sim.groups[ti.i]
-			var rr := 0.5 if g.kind == "chonk" else 0.33 * sqrt(float(mini(g.n, 60)))
+			var rr := 0.5 if g.kind == "chonk" else 0.4 * sqrt(float(mini(g.n, 60)))
 			return c + Vector3(randf_range(-rr, rr), 0.25 + (0.6 if g.kind == "chonk" else 0.0), randf_range(-rr, rr) * 0.6)
 		"barrel":
 			var b: Dictionary = sim.barrels[ti.i]
@@ -697,7 +702,7 @@ func target_point() -> Vector3:
 			var g: Dictionary = r.gates[ti.i % 100]
 			return Vector3(sim.gate_x(r, g) + randf_range(-g.w * 0.35, g.w * 0.35), randf_range(0.4, 1.6), -r.d)
 		"boss":
-			return boss_mi.position + Vector3(randf_range(-0.9, 0.9), randf_range(0.8, 2.2), 0.8)
+			return boss_mi.position + Vector3(randf_range(-1.4, 1.4), randf_range(1.2, 3.4), 1.3)
 	return Vector3.ZERO
 
 func _update_shooting(dt: float) -> void:
@@ -709,7 +714,7 @@ func _update_shooting(dt: float) -> void:
 	while shot_acc >= 1.0:
 		shot_acc -= 1.0
 		var i := randi() % mini(shown, 60)
-		var from := unit_pos[i] + Vector3(0.02, 0.18, -0.3)
+		var from := unit_pos[i] + Vector3(0.025, 0.215, -0.36)
 		fx.shot(from, target_point(), weapon)
 		hit_sfx = true
 	if hit_sfx:
@@ -731,20 +736,23 @@ func _update_camera(dt: float) -> void:
 	var sx := squad_x
 	match cam_mode:
 		"menu":
-			want_pos = Vector3(1.2 + sin(time * 0.15) * 0.6, 2.1, squad_front - 5.2)
-			want_look = Vector3(0, 0.55, squad_front + 0.9)
+			want_pos = Vector3(1.0 + sin(time * 0.15) * 0.5, 1.7, squad_front - 3.9)
+			want_look = Vector3(0, 0.45, squad_front + 1.0)
 			fov = 52.0 if portrait else 42.0
 		"create":
 			want_pos = Vector3(0.35, 1.0, squad_front - 2.3)
 			want_look = Vector3(0, 0.55, squad_front - 0.3)
 			fov = 46.0 if portrait else 34.0
 		"boss":
-			want_pos = Vector3(sx * 0.4, 8.5, squad_front + 9.5)
-			want_look = Vector3(sx * 0.3, 0.8, squad_front - 9.0)
+			var rb := _squad_r(sim.troops if sim else 10)
+			want_pos = Vector3(sx * 0.4, 5.6 + rb * 0.5, squad_front + 6.0 + rb * 0.8)
+			want_look = Vector3(sx * 0.3, 0.8, squad_front - 7.5)
+			fov = 56.0 if portrait else 50.0
 		_:
 			var r := _squad_r(sim.troops if sim else 10)
-			want_pos = Vector3(sx * 0.55, 7.2 + r * 0.6, squad_front + 7.6 + r * 0.9)
-			want_look = Vector3(sx * 0.7, 0.0, squad_front - 7.0)
+			want_pos = Vector3(sx * 0.6, 5.6 + r * 0.6, squad_front + 5.4 + r * 0.95)
+			want_look = Vector3(sx * 0.75, 0.0, squad_front - 4.8)
+			fov = 54.0 if portrait else 50.0
 	var k := minf(1.0, dt * (5.0 if cam_mode == "run" else 2.5))
 	cam_pos = cam_pos.lerp(want_pos, k)
 	cam_look = cam_look.lerp(want_look, k)

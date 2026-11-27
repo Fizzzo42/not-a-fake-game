@@ -8,8 +8,8 @@ const SPEED := 7.0            # squad forward speed (m/s)
 const HALF_TRACK := 4.0
 const STEER_SPEED := 11.0     # max lateral speed (m/s)
 const BASE_RANGE := 14.0
-const BASE_DPS := 1.0         # damage per soldier per second
-const SPACING := 0.28         # formation spacing (must match the view)
+const BASE_DPS := 1.5         # damage per soldier per second
+const SPACING := 0.33         # formation spacing (must match the view)
 const MAX_SHOWN := 100
 const ACTIVATE_DIST := 24.0   # rushing enemies start running when this close
 const RUSH_SPEED := 3.5
@@ -52,18 +52,23 @@ func setup(level: Dictionary, st: Dictionary) -> void:
 	troops = int(st.get("start", 5)) + int(level.get("bonus_start", 0))
 	peak = troops
 	_rng = int(level.get("id", 1)) * 7919 + 13
+	var k := float(level.get("k", 1.0))   # difficulty scale from tests/tune.gd
 	for e in level.get("events", []):
 		var t: String = e[0]
 		match t:
 			"gates": rows.append(_make_row(e))
-			"enemy": groups.append(_make_group(e[1], e[2], e[3], e[4] if e.size() > 4 else "blorb", e[5] if e.size() > 5 else "rush"))
+			"enemy":
+				var kind: String = e[4] if e.size() > 4 else "blorb"
+				var n := int(e[3]) if kind == "chonk" else maxi(1, int(round(float(e[3]) * k)))
+				groups.append(_make_group(e[1], e[2], n, kind, e[5] if e.size() > 5 else "rush"))
 			"barrel": barrels.append({"d": float(e[1]), "x": float(e[2]), "hp": float(e[3]), "max": float(e[3]),
 				"op": e[4][0], "v": float(e[4][1]), "alive": true, "hit_t": 0.0})
 			"roller": hazards.append({"d": float(e[1]), "x0": float(e[2]), "x1": float(e[3]), "move": float(e[4]) if e.size() > 4 else 0.0, "passed": false, "off": 0.0})
 			"wall": walls.append({"d0": float(e[1]), "d1": float(e[2]), "x": float(e[3])})
 	rows.sort_custom(func(a, b): return a.d < b.d)
 	var b: Dictionary = level.get("boss", {})
-	boss = {"d": length + BOSS_START_GAP, "hp": float(b.get("hp", 300)), "max": float(b.get("hp", 300)), "speed": float(b.get("speed", 1.0)),
+	var bhp := float(b.get("hp", 300)) * k
+	boss = {"d": length + BOSS_START_GAP, "hp": bhp, "max": bhp, "speed": float(b.get("speed", 1.0)),
 		"bite": int(b.get("bite", 3)), "minions": int(b.get("minions", 0)), "every": float(b.get("every", 4.0)),
 		"alive": true, "active": false, "bite_t": 0.0, "spawn_t": 2.5, "hit_t": 0.0}
 
@@ -100,7 +105,7 @@ func gate_x(row: Dictionary, g: Dictionary) -> float:
 func group_radius(g: Dictionary) -> float:
 	if g.kind == "chonk":
 		return 0.55
-	return 0.33 * sqrt(float(mini(g.n, 60))) + 0.2
+	return 0.4 * sqrt(float(mini(g.n, 60))) + 0.25
 
 func dps() -> float:
 	return float(troops) * BASE_DPS * float(stats.get("dmg", 1.0)) * float(stats.get("rate", 1.0)) * (1.0 + 0.5 * gun_tier)

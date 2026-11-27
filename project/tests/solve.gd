@@ -3,7 +3,11 @@ extends SceneTree
 ## best / greedy / worst outcomes, so each puzzle is verified solvable and decisions matter.
 ## usage: godot --headless --path project -s tests/solve.gd [level_id] [profile=base|mid|high]
 
+static var lib_mode := false
+
 func _init() -> void:
+	if lib_mode:
+		return
 	var args := OS.get_cmdline_user_args()
 	var only := int(args[0]) if args.size() > 0 else 0
 	var prof := args[1] if args.size() > 1 else "base"
@@ -12,6 +16,13 @@ func _init() -> void:
 		st = Defs.stats_for({"upgrades": {"squad": 4, "power": 5, "rate": 5, "armor": 2}, "weapon": "bubble"})
 	elif prof == "high":
 		st = Defs.stats_for({"upgrades": {"squad": 10, "power": 12, "rate": 12, "armor": 5, "range": 3}, "weapon": "star"})
+	if args.size() > 3 and args[2] == "trace":
+		trace = true
+		var combo := []
+		for c in args[3].split(","): combo.append(int(c))
+		run_policy(Levels.get_level(only), st, combo)
+		quit()
+		return
 	for lv in Levels.all():
 		if only and lv.id != only: continue
 		_analyze(lv, st)
@@ -22,6 +33,8 @@ func _choice_rows(lv: Dictionary) -> Array:
 	var out := []
 	for r in s.rows: out.append(r.gates.size())
 	return out
+
+var trace := false
 
 func run_policy(lv: Dictionary, st: Dictionary, combo: Array, greedy := false) -> RunSim:
 	var s := RunSim.new(); s.setup(lv, st)
@@ -37,9 +50,30 @@ func run_policy(lv: Dictionary, st: Dictionary, combo: Array, greedy := false) -
 			gi = mini(gi, r.gates.size() - 1)
 			tx = s.gate_x(r, r.gates[gi])
 			break
+		# dodge upcoming rollers like a player would
+		for h in s.hazards:
+			if h.passed: continue
+			var rel: float = h.d - s.d
+			if rel < 0.0 or rel > 14.0: continue
+			var a0: float = h.x0 + h.off - 0.4
+			var a1: float = h.x1 + h.off + 0.4
+			if tx > a0 and tx < a1:
+				var left := a0 - 0.6
+				var right := a1 + 0.6
+				var lok := left > -RunSim.HALF_TRACK + 0.3
+				var rok := right < RunSim.HALF_TRACK - 0.3
+				if lok and (not rok or absf(tx - left) < absf(tx - right)): tx = left
+				elif rok: tx = right
+			break
 		s.target_x = tx
 		s.tick(dt)
+		if trace:
+			for e in s.events:
+				if e[0] in ["gate", "contact", "barrel_break", "barrel_crash", "roller", "boss_start", "won", "lost", "dodged"]:
+					print("  d=%.0f t=%.1f troops=%d gun=%d %s" % [s.d, s.time, s.troops, s.gun_tier, str(e)])
 		s.events.clear()
+	if trace:
+		print("  END state=%d troops=%d boss_hp=%.0f time=%.1f" % [s.state, s.troops, s.boss.hp, s.time])
 	return s
 
 func _greedy_pick(s: RunSim, r: Dictionary) -> int:

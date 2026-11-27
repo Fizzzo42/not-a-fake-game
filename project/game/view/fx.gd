@@ -120,7 +120,7 @@ func shot(from: Vector3, to: Vector3, weapon: Dictionary) -> float:
 	match fxs:
 		"bubble":
 			spd = 26.0
-			p(false, from, dir / dist * spd, Color(1, 1, 1, 0.9), 0.2, dist / spd, 0.0, 1.2, 0.0, 0.0, CELL_BUBBLE)
+			p(false, from, dir / dist * spd, Color(1, 1, 1, 0.9), 0.28, dist / spd, 0.0, 1.2, 0.0, 0.0, CELL_BUBBLE)
 		"star":
 			spd = 34.0
 			p(true, from, dir / dist * spd, col, 0.34, dist / spd, 0.0, 1.0, 0.0, 12.0, CELL_SPARK)
@@ -130,9 +130,9 @@ func shot(from: Vector3, to: Vector3, weapon: Dictionary) -> float:
 				p(false, from + rv(0.05), dir / dist * spd + rv(0.8), CONFETTI_COLORS[randi() % 6], 0.14, dist / spd, 0.0, 1.0, 0.0, 14.0, CELL_CONFETTI)
 		"rainbow":
 			col = Color.from_hsv(fmod(now * 0.8 + randf() * 0.2, 1.0), 0.6, 1.0)
-			p(true, from, dir / dist * spd, col, 0.16, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 6.0)
+			p(true, from, dir / dist * spd, col, 0.24, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 6.0)
 		_:
-			p(true, from, dir / dist * spd, col, 0.12, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 5.0)
+			p(true, from, dir / dist * spd, col, 0.2, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 5.0)
 	muzzle(from, col)
 	var t := dist / spd
 	impact(to, col, t)
