@@ -24,6 +24,29 @@ func _ready() -> void:
 	match sc:
 		"home":
 			main.ui.show_home(); await _wait(1.2); _shot("home")
+		"audit":
+			var tag: String = a[3] if a.size() > 3 else "x"
+			Game.add_coins(3000)
+			main.ui.show_home(); await _wait(2.4); _shot("au_%s_01_hub" % tag)
+			main.ui.show_daily_force = true
+			main.ui.show_daily(); await _wait(0.8); _shot("au_%s_02_daily" % tag); main.ui._close_overlay()
+			main.ui.show_daily_force = false
+			main.ui.show_map(6); await _wait(1.2); _shot("au_%s_03_map" % tag)
+			main.ui.show_upgrades(true); await _wait(0.9); _shot("au_%s_04_armory" % tag)
+			main.ui.show_upgrades(false); await _wait(0.9); _shot("au_%s_05_gym" % tag)
+			main.ui.show_create(false); await _wait(1.2); _shot("au_%s_06_wardrobe" % tag)
+			main.ui.show_home(); await _wait(0.6)
+			main.ui.show_vault(); await _wait(0.9); _shot("au_%s_07_vault" % tag); main.ui._close_overlay()
+			main.ui.show_settings(true); await _wait(0.9); _shot("au_%s_08_settings" % tag)
+			main.start_level(4); await _wait(0.8); _shot("au_%s_09_hud_start" % tag)
+			main._start_running(); bot_on = true; await _wait(5.0); _shot("au_%s_10_hud_run" % tag)
+			main.pause_game(); await _wait(0.6); _shot("au_%s_11_pause" % tag); main.resume_game()
+			main.sim.d = float(main.level.length) - 3.0; await _wait(3.5); _shot("au_%s_12_boss" % tag)
+			main.sim.state = RunSim.WON; main.sim.troops = maxi(main.sim.troops, 40); main._finish(); await _wait(2.6); _shot("au_%s_13_win" % tag)
+			main.start_level(4); main._start_running(); await _wait(0.5)
+			main.sim.d = float(main.level.length) * 0.9; main.sim.state = RunSim.LOST; main.sim.troops = 0; main._finish(); await _wait(2.0); _shot("au_%s_14_soclose" % tag)
+			main.start_level(4); main._start_running(); await _wait(0.5)
+			main.sim.d = 10.0; main.sim.state = RunSim.LOST; main.sim.troops = 0; main._finish(); await _wait(2.0); _shot("au_%s_15_lose" % tag)
 		"hub":
 			main.ui.show_home(); await _wait(2.2); _shot("hub")
 			var c = main.world.city

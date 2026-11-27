@@ -12,3 +12,4 @@ deploy/types.json
 *.tmp
 addons/gdai-mcp-plugin-godot/
 project/addons/gdai-mcp-plugin-godot/
+screenshots-share/audit/

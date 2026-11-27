@@ -45,6 +45,7 @@ var counter: Label3D
 var counter_pop := 0.0
 var flash := 0.0
 var showcase_count := 14
+var cmd_front_z := 0.0   # z of the commander when standing in front of the hub squad (camera frames it)
 
 # enemies
 var blorb_mm: MultiMesh
@@ -81,14 +82,14 @@ func _ready() -> void:
 	cam = Camera3D.new()
 	cam.fov = 60.0
 	cam.near = 0.2
-	cam.far = 160.0
+	cam.far = 340.0
 	add_child(cam)
 	cam.current = true
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.fog_enabled = true
-	env.fog_density = 0.009
+	env.fog_density = 0.0032   # light haze only: the player must read gates/enemies far down the lane
 	env.fog_sky_affect = 0.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
@@ -537,6 +538,7 @@ func _update_squad(dt: float, troops_now: int) -> void:
 	var target_n := mini(troops_now, SLOTS)
 	var r := _squad_r(troops_now)
 	var cz := squad_front + r + 0.1
+	cmd_front_z = cz + r + 0.45
 	if shown < target_n:
 		var add := mini(target_n - shown, maxi(1, int(ceil(dt * 90.0))))
 		for k in add:
@@ -590,7 +592,8 @@ func _update_squad(dt: float, troops_now: int) -> void:
 		squad_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.0, punch, 1.0) * maxf(disp * UNIT_SCALE, 0.01)), unit_pos[i]))
 	squad_mm.visible_instance_count = shown
 	commander.visible = troops_now > 0
-	commander.position = commander.position.lerp(Vector3(squad_x, 0, squad_front - 0.35), follow)
+	var cmd_z := (cz + r + 0.45) if city else (squad_front - 0.35)   # hub: commander stands in front, facing the camera
+	commander.position = commander.position.lerp(Vector3(squad_x, 0, cmd_z), follow)
 	commander.rotation.y = yaw
 	counter.visible = sim != null and troops_now > 0
 	if counter.visible:
@@ -612,7 +615,7 @@ func _update_enemies(dt: float) -> void:
 		var g: Dictionary = sim.groups[gi]
 		var lab: Label3D = group_labels[gi]
 		var rel: float = g.d - sim.d
-		var vis: bool = g.alive and rel < 75.0
+		var vis: bool = g.alive and rel < 160.0
 		lab.visible = vis
 		if g.kind == "chonk":
 			var arr: Array = chonks[gi]
@@ -691,7 +694,7 @@ func _update_rows(dt: float) -> void:
 					gn.label.modulate.a = k
 			continue
 		var rel: float = r.d - sim.d
-		var show_prev := not next_found and rel < 45.0
+		var show_prev := not next_found and rel < 70.0
 		next_found = true
 		for gi in r.gates.size():
 			var g: Dictionary = r.gates[gi]
@@ -762,7 +765,7 @@ func _update_boss(dt: float) -> void:
 		boss_mi.visible = k > 0.0
 		return
 	var rel: float = b.d - sim.d
-	boss_mi.visible = rel < 90.0
+	boss_mi.visible = rel < 200.0
 	var walking: bool = b.active and rel > 1.8
 	var bob := absf(sin(time * (4.0 if walking else 1.6))) * (0.12 if walking else 0.05)
 	boss_mi.position = Vector3(0, bob, -(b.d + 1.8))
@@ -844,8 +847,17 @@ func _update_camera(dt: float) -> void:
 			want_look = Vector3(0, 0.45, squad_front + 1.0)
 			fov = 52.0 if portrait else 42.0
 		"create":
-			want_pos = Vector3(0.35, 1.0, squad_front - 2.3)
-			want_look = Vector3(0, 0.55, squad_front - 0.3)
+			if city:   # hub: squad faces the camera in the plaza, so look at the commander from the front
+				var cz := cmd_front_z + 0.1   # same squad radius the formation actually uses
+				if portrait:
+					want_pos = Vector3(sx + 0.4, 1.1, cz + 2.4)
+					want_look = Vector3(sx, 0.55, cz)
+				else:   # landscape: the editor panel sits centre-bottom, so frame the commander upper-left of it
+					want_pos = Vector3(sx + 1.5, 1.35, cz + 3.6)
+					want_look = Vector3(sx + 1.25, 0.85, cz)
+			else:
+				want_pos = Vector3(0.35, 1.0, squad_front - 2.3)
+				want_look = Vector3(0, 0.55, squad_front - 0.3)
 			fov = 46.0 if portrait else 34.0
 		"boss":
 			var rb := _squad_r(sim.troops if sim else 10)
@@ -855,13 +867,21 @@ func _update_camera(dt: float) -> void:
 			want_look = Vector3(sx * 0.3, 0.8, squad_front - (6.5 - rb * 0.6 if portrait else 3.2 - rb * 0.6))
 			want_pos = want_look + Vector3(sx * 0.1, 0.62, 0.78).normalized() * (cam_dist + 4.0 + rb * 0.8)
 		_:
-			# zoomed-out chase cam that frames the full lane width AND the whole squad (any size, any aspect)
+			# Long-view chase cam: the top of the frustum sits just above the horizon (see the whole lane ahead:
+			# gates, enemies, the boss), while the squad is framed in the lower part of the screen at a distance
+			# that keeps the full lane width + every soldier visible (any squad size, any aspect ratio).
 			var r := _squad_r(sim.troops if sim else 10)
 			fov = 56.0 if portrait else 48.0
-			var dd := _frame_dist(fov, portrait, r, RunSim.HALF_TRACK + 0.9)
+			var aspect := get_viewport().get_visible_rect().size.aspect()
+			var tt := tan(deg_to_rad(fov * 0.5))
+			var vh := atan(tt / aspect if portrait else tt)          # half vertical fov (rad)
+			var theta := vh - deg_to_rad(2.0)                          # pitch: top ray 2 deg above the horizon
+			var phi := minf(theta + vh * (0.5 if portrait else 0.62), deg_to_rad(78.0))   # squad angle below horizontal
+			var dd := _frame_dist(fov, portrait, r, RunSim.HALF_TRACK + 0.9) * (0.95 if portrait else 1.0)
 			cam_dist = lerpf(cam_dist, dd, minf(1.0, dt * 2.0))
-			want_look = Vector3(sx * 0.5, 0.0, squad_front - (4.2 - r * 0.2 if portrait else 3.4 - r * 0.45))
-			want_pos = want_look + (Vector3(sx * 0.04, 0.70, 0.72) if portrait else Vector3(sx * 0.04, 0.74, 0.67)).normalized() * cam_dist * (1.0 if portrait else 1.2)
+			var sc := Vector3(sx * 0.5, 0.0, squad_front + r * 0.9)
+			want_pos = sc + Vector3(sx * 0.05, sin(phi), cos(phi)) * cam_dist
+			want_look = want_pos + Vector3(0, -sin(theta), -cos(theta)) * 12.0
 	var k := minf(1.0, dt * (5.0 if cam_mode == "run" else 2.5))
 	cam_pos = cam_pos.lerp(want_pos, k)
 	cam_look = cam_look.lerp(want_look, k)

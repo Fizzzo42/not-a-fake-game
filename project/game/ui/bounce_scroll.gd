@@ -21,6 +21,9 @@ func _ready() -> void:
 	for c in get_children():
 		if c is Control:
 			content = c
+	if content:
+		content.size.x = size.x
+	resized.connect(func(): if content: content.size.x = size.x)
 	set_process(true)
 	set_process_input(true)
 
@@ -88,9 +91,20 @@ func _top_hit(p: Vector2) -> bool:
 func _now() -> float:
 	return Time.get_ticks_msec() / 1000.0
 
+func _notification(what: int) -> void:
+	# the content may be added after we enter the tree (e.g. scroll added to a live screen first)
+	if what == NOTIFICATION_CHILD_ORDER_CHANGED:
+		content = null
+		for c in get_children():
+			if c is Control:
+				content = c
+		if content:
+			content.size.x = size.x
+
 func _process(dt: float) -> void:
 	if content == null: return
-	content.size.x = size.x
+	if absf(content.size.x - size.x) > 0.5:
+		content.size.x = size.x
 	content.size.y = maxf(content.get_combined_minimum_size().y, size.y)
 	if not dragging:
 		var ms := max_scroll()

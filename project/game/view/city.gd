@@ -124,7 +124,7 @@ func build(camera: Camera3D) -> void:
 	clouds_mm.mesh = Assets.mesh("city_cloud")
 	clouds_mm.instance_count = 7
 	for i in 7:
-		clouds.append({"p": Vector3(randf_range(-26, 26), randf_range(8.5, 12.0), randf_range(-24, 6)), "s": randf_range(1.0, 1.8), "sp": randf_range(0.4, 0.9)})
+		clouds.append({"p": Vector3(randf_range(-34, 34), randf_range(5.0, 9.0), randf_range(-40, -24)), "s": randf_range(1.6, 2.6), "sp": randf_range(0.4, 0.9)})
 	var clmi := MultiMeshInstance3D.new()
 	clmi.multimesh = clouds_mm
 	clmi.material_override = Assets.mat("env")
@@ -180,7 +180,7 @@ func set_info(key: String, sub_text: String, badge: bool) -> void:
 # ------------------------------------------------------------------ camera
 func cam_offset() -> Vector3:
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
-	return Vector3(0, 19.0, 15.5) if portrait else Vector3(0, 17.0, 13.5)
+	return Vector3(0, 19.0, 15.5) if portrait else Vector3(0, 20.0, 15.8)   # landscape: far enough that side + HQ labels fit
 
 func cam_fov() -> float:
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
@@ -348,7 +348,7 @@ func update(dt: float, squad_hint := Vector3.ZERO) -> void:
 	for i in clouds.size():
 		var c: Dictionary = clouds[i]
 		c.p.x += c.sp * dt
-		if c.p.x > 30.0: c.p.x = -30.0
+		if c.p.x > 38.0: c.p.x = -38.0
 		clouds_mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * c.s), c.p))
 	_apply_cam()
 
@@ -362,7 +362,7 @@ func _apply_cam() -> void:
 func _declutter_labels(dt: float) -> void:
 	if cam == null or not labels_on: return
 	var vs := get_viewport().get_visible_rect().size
-	var top_zone := 140.0
+	var top_zone := 205.0
 	var bottom_zone := vs.y - 400.0
 	var order := buildings.keys()
 	order.sort_custom(func(a, b): return cam.global_position.distance_to(buildings[a].label.position) < cam.global_position.distance_to(buildings[b].label.position))
@@ -382,7 +382,7 @@ func _declutter_labels(dt: float) -> void:
 			var w := maxf(str(b.label.text).length(), str(b.sub.text).length() * 0.62) * 0.4 * unit
 			var h := 1.35 * unit
 			r = Rect2(c.x - w * 0.5, c.y - h * 0.4, w, h)
-			if r.end.y > bottom_zone or r.position.y < top_zone or r.end.x < 0.0 or r.position.x > vs.x:
+			if r.end.y > bottom_zone or r.position.y < top_zone or c.x - w * 0.75 < 6.0 or c.x + w * 0.75 > vs.x - 6.0:   # never half off-screen (outlined text is wider than the estimate)
 				target = 0.0
 			else:
 				for o in placed:

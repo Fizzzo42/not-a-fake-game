@@ -8,6 +8,10 @@ const INK := Color("2b2140")
 static func icon(name: String) -> Texture2D:
 	return load("res://assets/icons/%s.png" % name)
 
+## Godot's AA feather on rounded StyleBoxes leaves full-height hairlines when the UI is drawn very small
+## (landscape phones scale the 720x1280 canvas to ~0.3x) -> AA only when the UI scale is big enough.
+static var aa := true
+
 static func _sb(bg: Color, border: Color, bottom := 8, radius := 26, shadow := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
@@ -18,7 +22,7 @@ static func _sb(bg: Color, border: Color, bottom := 8, radius := 26, shadow := 0
 	s.content_margin_right = 22
 	s.content_margin_top = 10
 	s.content_margin_bottom = 10 + bottom * 0.5
-	s.anti_aliasing = true
+	s.anti_aliasing = aa
 	if shadow > 0:
 		s.shadow_color = Color(0.1, 0.05, 0.25, 0.25)
 		s.shadow_size = shadow

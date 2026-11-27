@@ -35,6 +35,7 @@ var hud_coin_chip: Control
 var res_coin_chip: Control
 var _auto_next: Tween
 var home_active := false
+var show_daily_force := false
 
 func _init(m) -> void:
 	main = m
@@ -44,10 +45,21 @@ func _ready() -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_update_aa()
 	root.theme = K.make_theme()
 	add_child(root)
+	get_window().size_changed.connect(func():
+		var before := K.aa
+		_update_aa()
+		if before != K.aa:
+			root.theme = K.make_theme())
+
+func _update_aa() -> void:
+	var ws := Vector2(get_window().size)
+	K.aa = minf(ws.x / 720.0, ws.y / 1280.0) >= 0.5
 
 func _clear() -> void:
+	_update_aa()
 	home_active = false
 	if main and main.world and main.world.city:
 		main.world.city.set_labels(false)
@@ -398,7 +410,7 @@ func _unlock_bar() -> Control:
 	return card
 
 func show_daily() -> void:
-	if not Game.daily_available() or overlay != null: return
+	if (not Game.daily_available() and not show_daily_force) or overlay != null: return
 	var o := _new_overlay(0.5)
 	var v := K.centered_panel(o, 560)
 	v.add_child(K.label("DAILY GIFT!", 64, Color("ffcf3f"), Color("2b2140"), 16))
@@ -433,15 +445,17 @@ func fly_coins(from: Vector2, chip: Control, count: int, amount: int) -> void:
 		c.position = from - Vector2(27, 27)
 		root.add_child(c)
 		var mid := from + Vector2(randf_range(-160, 160), randf_range(-160, 40))
-		var tw := c.create_tween()
+		# tween lives on the chip: if the screen (and chip) is freed mid-flight, the tween dies with it
+		var tw := chip.create_tween()
+		chip.tree_exiting.connect(c.queue_free, CONNECT_ONE_SHOT)
 		tw.tween_interval(0.035 * i)
 		tw.tween_property(c, "position", mid - Vector2(27, 27), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		tw.tween_property(c, "position", target - Vector2(27, 27), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		var k := i
 		tw.tween_callback(func():
-			c.queue_free()
+			if is_instance_valid(c): c.queue_free()
 			Sfx.play("coin", 1.0 + 0.04 * k)
-			if is_instance_valid(chip):
+			if true:
 				chip.pivot_offset = chip.size * 0.5
 				chip.scale = Vector2(1.18, 1.18)
 				chip.create_tween().tween_property(chip, "scale", Vector2.ONE, 0.12)
@@ -576,6 +590,17 @@ func show_upgrades(weapons_tab: bool) -> void:
 		for w in Defs.WEAPONS:
 			list.add_child(_weapon_card(w))
 
+## Single-line label that shrinks with "..." instead of forcing its container wider than the screen.
+func _fit(l: Label) -> void:
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	l.custom_minimum_size.x = 10
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func _wrap(l: Label) -> void:
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 10
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
 func _card_shell(ic: String) -> Array:
 	var card := PanelContainer.new()
 	var m := MarginContainer.new()
@@ -583,7 +608,7 @@ func _card_shell(ic: String) -> Array:
 	card.add_child(m)
 	var h := K.hbox(14)
 	m.add_child(h)
-	h.add_child(K.icon_rect(ic, 96))
+	h.add_child(K.icon_rect(ic, 84))
 	var v := K.vbox(2)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(v)
@@ -592,9 +617,11 @@ func _card_shell(ic: String) -> Array:
 func _upgrade_card(u: Dictionary) -> Control:
 	var parts := _card_shell(u.icon)
 	var lvl := Game.upgrade_level(u.id)
-	var t := K.label("%s  Lv %d/%d" % [u.name, lvl, u.max], 34)
+	var t := K.label("%s  Lv %d/%d" % [u.name, lvl, u.max], 32)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_fit(t)
 	var d := K.label(u.desc, 24, Color("6f6790"))
+	_wrap(d)
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	parts[2].add_child(t); parts[2].add_child(d)
 	var pips := ProgressBar.new()
@@ -620,37 +647,43 @@ func _upgrade_card(u: Dictionary) -> Control:
 				Sfx.play("upgrade")
 				Game.haptic(30)
 				show_upgrades(false))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parts[1].add_child(b)
 	return parts[0]
 
 func _weapon_card(w: Dictionary) -> Control:
 	var parts := _card_shell("w_" + w.id)
-	var t := K.label("%s  (dmg x%.2f)" % [w.name, w.mult], 32)
+	var t := K.label(str(w.name), 32)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	var d := K.label(w.desc, 24, Color("6f6790"))
+	_fit(t)
+	var d := K.label("Damage x%.2f  -  %s" % [w.mult, w.desc], 23, Color("6f6790"))
+	_wrap(d)
 	d.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	parts[2].add_child(t); parts[2].add_child(d)
 	var b: Button
 	if Game.progress().weapon == w.id:
-		b = K.button("EQUIPPED", "WhiteButton", Vector2(200, 84), 28)
+		b = K.button("EQUIPPED", "WhiteButton", Vector2(176, 84), 24)
 		b.disabled = true
 	elif Game.owns_weapon(w.id):
-		b = K.button("EQUIP", "BlueButton", Vector2(200, 84), 30)
+		b = K.button("EQUIP", "BlueButton", Vector2(176, 84), 30)
 		b.pressed.connect(func(): Game.equip_weapon(w.id); main.refresh_look(); show_upgrades(true))
 	elif Game.total_stars() < int(w.stars):
-		b = K.button("%d" % w.stars, "WhiteButton", Vector2(200, 84), 30, "star")
+		b = K.button("%d" % w.stars, "WhiteButton", Vector2(176, 84), 30, "star")
 		b.disabled = true
 		var l := K.label("Needs %d stars" % w.stars, 22, Color("c2507a"))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		parts[2].add_child(l)
 	else:
-		b = K.button(str(w.cost), "GreenButton", Vector2(200, 84), 30, "coin")
+		b = K.button(str(w.cost), "GreenButton", Vector2(176, 84), 30, "coin")
 		b.disabled = Game.coins() < int(w.cost)
 		b.pressed.connect(func():
 			if Game.buy_weapon(w):
 				Sfx.play("upgrade")
 				main.refresh_look()
 				show_upgrades(true))
+	b.size_flags_horizontal = Control.SIZE_SHRINK_END
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	parts[1].add_child(b)
 	return parts[0]
 
@@ -897,13 +930,13 @@ func show_result(won: bool, sim: RunSim, lv: Dictionary, res: Dictionary, coins_
 	_pop_in(v.get_parent().get_parent())
 	if won and lv.id < Levels.count():
 		var base_text := main_btn.text
-		_auto_next = create_tween()
+		_auto_next = screen.create_tween()
 		for sec in [5, 4, 3, 2, 1]:
 			_auto_next.tween_callback(func(): if is_instance_valid(main_btn): main_btn.text = "%s  (%d)" % [base_text, sec])
 			_auto_next.tween_interval(1.0)
 		_auto_next.tween_callback(func(): if is_instance_valid(main_btn) and main.state == "result": main.start_level(lv.id + 1))
 	for k in stars:
-		var tw := create_tween()
+		var tw := screen.create_tween()
 		tw.tween_interval(0.45 + 0.4 * k)
 		tw.tween_callback(func():
 			if not is_instance_valid(star_nodes[k]): return
