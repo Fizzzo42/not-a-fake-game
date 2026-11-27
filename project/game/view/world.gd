@@ -70,6 +70,12 @@ var fov_base := 54.0
 var squad_punch := 0.0
 var shot_acc := 0.0
 var time := 0.0
+var city: CityView = null
+var ring: MeshInstance3D
+var ring_mat: ShaderMaterial
+var squad_xv := 0.0
+var unit_vel := PackedVector3Array()
+var cam_dist := 13.0
 
 func _ready() -> void:
 	cam = Camera3D.new()
@@ -110,9 +116,22 @@ func _ready() -> void:
 		enemy_slots.append(Vector2(r * cos(a), r * sin(a)))
 	unit_pos.resize(SLOTS)
 	unit_scale.resize(SLOTS)
+	unit_vel.resize(SLOTS)
 	_build_squad()
 
 func _build_squad() -> void:
+	ring = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(2, 2)
+	q.orientation = PlaneMesh.FACE_Y
+	ring.mesh = q
+	ring_mat = ShaderMaterial.new()
+	ring_mat.shader = preload("res://game/view/ring.gdshader")
+	ring.material_override = ring_mat
+	ring.position.y = 0.06
+	ring.extra_cull_margin = 4.0
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ring)
 	squad_mm = MultiMesh.new()
 	squad_mm.transform_format = MultiMesh.TRANSFORM_3D
 	squad_mm.use_colors = true
@@ -165,6 +184,7 @@ func _build_squad() -> void:
 	add_child(bmi)
 
 func set_look(col: Color, hat: String, wpn: Dictionary) -> void:
+	if ring_mat: ring_mat.set_shader_parameter("color", Vector3(col.r, col.g, col.b))
 	squad_color = col
 	weapon = wpn
 	for i in SLOTS:
@@ -189,6 +209,10 @@ func build(level: Dictionary, run_sim: RunSim) -> void:
 	boss_dead_t = -1.0
 	level_root = Node3D.new()
 	add_child(level_root)
+	city = null
+	if level.get("city", false):
+		_build_city()
+		return
 	world_idx = int(level.get("world", 0))
 	wdef = Defs.WORLDS[world_idx]
 	Assets.set_world_palette(wdef.palette)
@@ -250,9 +274,30 @@ func build(level: Dictionary, run_sim: RunSim) -> void:
 		_make_group_visual(gi)
 	_reset_squad(sim.troops)
 
+func _build_city() -> void:
+	world_idx = 0
+	wdef = Defs.WORLDS[0]
+	Assets.set_world_palette(wdef.palette)
+	env.fog_light_color = wdef.fog
+	env.background_color = wdef.sky_bottom
+	sky.material_override.set_shader_parameter("top", wdef.sky_top)
+	sky.material_override.set_shader_parameter("bottom", wdef.sky_bottom)
+	city = CityView.new()
+	level_root.add_child(city)
+	city.build(cam)
+	_reset_squad(showcase_count)
+	squad_x = CityView.PLAZA_SQUAD.x
+	squad_front = CityView.PLAZA_SQUAD.z - _squad_r(showcase_count)
+	for i in shown:
+		unit_pos[i] = Vector3(squad_x + slots[i].x, 0, squad_front + _squad_r(showcase_count) + 0.1 + slots[i].y)
+	commander.position = Vector3(squad_x, 0, squad_front - 0.35)
+	cam_mode = "city"
+
 func _reset_squad(n: int) -> void:
 	shown = 0
 	squad_x = 0.0
+	squad_xv = 0.0
+	for i in SLOTS: unit_vel[i] = Vector3.ZERO
 	squad_front = 0.0
 	for i in mini(n, SLOTS):
 		unit_pos[i] = Vector3(slots[i].x, 0, slots[i].y + _squad_r(n))
@@ -470,9 +515,10 @@ func update_view(dt: float, troops_now: int) -> void:
 	flash = maxf(0.0, flash - dt * 2.5)
 	squad_mat.set_shader_parameter("flash", flash * 0.7)
 	if sim:
-		var nx := sim.x
-		squad_vx = lerpf(squad_vx, (nx - squad_x) / maxf(dt, 0.001), minf(1.0, dt * 10.0))
-		squad_x = nx
+		# under-damped spring follow of the sim position: the squad slides, overshoots a touch and settles
+		var r := Spring.step(squad_x, squad_xv, sim.x, 15.0, 0.5, dt)
+		squad_x = r[0]; squad_xv = r[1]
+		squad_vx = lerpf(squad_vx, squad_xv, minf(1.0, dt * 12.0))
 		squad_front = -sim.d
 	_update_squad(dt, troops_now)
 	if sim:
@@ -482,6 +528,8 @@ func update_view(dt: float, troops_now: int) -> void:
 		_update_hazards(dt)
 		_update_boss(dt)
 		_update_shooting(dt)
+	if city:
+		city.update(dt)
 	_update_camera(dt)
 
 func _update_squad(dt: float, troops_now: int) -> void:
@@ -504,6 +552,8 @@ func _update_squad(dt: float, troops_now: int) -> void:
 			if k % 2 == 0:
 				fx.troop_lost(unit_pos[shown])
 	var yaw := clampf(-squad_vx * 0.035, -0.35, 0.35)
+	if city:
+		yaw = PI + sin(time * 0.7) * 0.25
 	var running := sim != null and sim.state == RunSim.RUN
 	var moving := running and started_view
 	run_blend = move_toward(run_blend, 1.0 if moving else 0.0, dt * 4.0)
@@ -512,12 +562,21 @@ func _update_squad(dt: float, troops_now: int) -> void:
 			m.set_shader_parameter("run_amount", run_blend)
 			m.set_shader_parameter("breathe", 0.035 * (1.0 - run_blend))
 	var follow := minf(1.0, dt * (9.0 if running else 4.0))
+	ring.visible = shown > 0 and (sim != null or city != null)
+	if ring.visible:
+		var rr := r + 0.35
+		ring.position = Vector3(squad_x, 0.06, cz)
+		ring.scale = ring.scale.lerp(Vector3(rr, 1.0, rr * 1.1), minf(1.0, dt * 8.0))
 	squad_punch = maxf(0.0, squad_punch - dt * 3.0)
 	var punch := 1.0 + 0.35 * sin(squad_punch * PI) * squad_punch
 	for i in shown:
 		var s := slots[i]
 		var tgt := Vector3(squad_x + s.x, 0, cz + s.y)
-		unit_pos[i] = unit_pos[i].lerp(tgt, follow)
+		# each soldier springs to its slot; rear ranks are softer so the blob jiggles and trails on turns
+		var f := (14.0 if running else 8.0) - 5.0 * clampf(s.y / 2.5, 0.0, 1.0)
+		var sr := Spring.step(unit_pos[i], unit_vel[i], tgt, f, 0.42, dt)
+		unit_pos[i] = sr[0]; unit_vel[i] = sr[1]
+		unit_pos[i].z = minf(unit_pos[i].z, tgt.z + 0.6)
 		var sc := unit_scale[i]
 		if sc < 1.0:
 			sc = minf(1.0, sc + dt * 3.5)
@@ -755,6 +814,9 @@ func add_shake(a: float) -> void:
 	shake = minf(1.0, shake + a)
 
 func _update_camera(dt: float) -> void:
+	if cam_mode == "city" and city:
+		sky.position = cam.global_position
+		return
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
 	cam.keep_aspect = Camera3D.KEEP_WIDTH if portrait else Camera3D.KEEP_HEIGHT
 	var want_pos: Vector3
@@ -772,14 +834,19 @@ func _update_camera(dt: float) -> void:
 			fov = 46.0 if portrait else 34.0
 		"boss":
 			var rb := _squad_r(sim.troops if sim else 10)
-			want_pos = Vector3(sx * 0.4, 5.6 + rb * 0.5, squad_front + 6.0 + rb * 0.8)
-			want_look = Vector3(sx * 0.3, 0.8, squad_front - 7.5)
 			fov = 56.0 if portrait else 50.0
+			var db := _frame_dist(fov, portrait, rb, 5.6)
+			cam_dist = lerpf(cam_dist, db, minf(1.0, dt * 2.0))
+			want_look = Vector3(sx * 0.3, 0.8, squad_front - 6.5)
+			want_pos = want_look + Vector3(sx * 0.1, 0.62, 0.78).normalized() * (cam_dist + 4.0)
 		_:
+			# zoomed-out chase cam that frames the full lane width AND the whole squad (any size, any aspect)
 			var r := _squad_r(sim.troops if sim else 10)
-			want_pos = Vector3(sx * 0.6, 5.6 + r * 0.6, squad_front + 5.4 + r * 0.95)
-			want_look = Vector3(sx * 0.75, 0.0, squad_front - 4.8)
-			fov = 54.0 if portrait else 50.0
+			fov = 56.0 if portrait else 48.0
+			var dd := _frame_dist(fov, portrait, r, RunSim.HALF_TRACK + 0.9)
+			cam_dist = lerpf(cam_dist, dd, minf(1.0, dt * 2.0))
+			want_look = Vector3(sx * 0.5, 0.0, squad_front - 4.2 + r * 0.2)
+			want_pos = want_look + Vector3(sx * 0.04, 0.70, 0.72).normalized() * cam_dist
 	var k := minf(1.0, dt * (5.0 if cam_mode == "run" else 2.5))
 	cam_pos = cam_pos.lerp(want_pos, k)
 	cam_look = cam_look.lerp(want_look, k)
@@ -792,5 +859,17 @@ func _update_camera(dt: float) -> void:
 	cam.look_at_from_position(cam_pos + off, cam_look, Vector3.UP)
 	sky.position = cam.global_position
 
+## Camera distance so that `half_w` metres of lane fit horizontally and the squad (radius r) fits vertically.
+func _frame_dist(fov: float, portrait: bool, r: float, half_w: float) -> float:
+	var a := get_viewport().get_visible_rect().size.aspect()
+	var t := tan(deg_to_rad(fov * 0.5))
+	var th := t if portrait else t * a        # tan(horizontal half fov)
+	var tv := t / a if portrait else t        # tan(vertical half fov)
+	var need_w := maxf(half_w, r + 1.0) / th
+	var need_v := (r * 1.25 + 3.0) / tv
+	return clampf(maxf(need_w, need_v) * 0.86 + 1.0 + r * 0.5, 9.0, 40.0)
+
 func snap_camera() -> void:
+	if sim:
+		cam_dist = _frame_dist(56.0, get_viewport().get_visible_rect().size.aspect() < 1.0, _squad_r(sim.troops), RunSim.HALF_TRACK + 0.9)
 	_update_camera(10.0)

@@ -60,15 +60,12 @@ func set_cam(m: String) -> void:
 
 func go_menu(force := false) -> void:
 	Engine.time_scale = 1.0
-	var w: int = int(Levels.get_level(clampi(_menu_level(), 1, Levels.count())).world)
-	if force or state != "menu" or w != _menu_world:
-		_menu_world = w
+	if force or state != "menu" or world.city == null:
 		sim = null
-		world.build({"world": w, "length": 40}, null)
-		world.set_cam_mode("menu")
-		world.snap_camera()
+		world.build({"city": true}, null)
+		world.city.building_tapped.connect(ui.on_building)
 	state = "menu"
-	world.set_cam_mode("menu")
+	world.set_cam_mode("city")
 	Sfx.music("music_menu")
 	Game.set_fps_mode(false)
 
@@ -117,6 +114,10 @@ func _notification(what: int) -> void:
 			pause_game()
 
 func _unhandled_input(e: InputEvent) -> void:
+	if state == "menu" and world.city and ui.home_active:
+		if world.city.handle_input(e):
+			get_viewport().set_input_as_handled()
+		return
 	if state != "run":
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:

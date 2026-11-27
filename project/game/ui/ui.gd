@@ -34,6 +34,7 @@ var home_coin_chip: Control
 var hud_coin_chip: Control
 var res_coin_chip: Control
 var _auto_next: Tween
+var home_active := false
 
 func _init(m) -> void:
 	main = m
@@ -47,6 +48,7 @@ func _ready() -> void:
 	add_child(root)
 
 func _clear() -> void:
+	home_active = false
 	if screen: screen.queue_free()
 	if overlay: overlay.queue_free()
 	overlay = null
@@ -69,12 +71,13 @@ func _new_overlay(a := 0.45) -> Control:
 	return overlay
 
 func _pop_in(c: Control) -> void:
+	# panels drop in with an under-damped spring (overshoot + settle), like an iOS sheet
 	c.pivot_offset = c.size * 0.5
-	c.scale = Vector2(0.85, 0.85)
+	c.scale = Vector2(0.55, 0.55)
 	c.modulate.a = 0.0
-	var tw := c.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(c, "scale", Vector2.ONE, 0.28)
-	tw.tween_property(c, "modulate:a", 1.0, 0.15)
+	var tw := c.create_tween().set_parallel(true)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "modulate:a", 1.0, 0.12)
 
 func _top_bar(back_cb: Callable, title: String) -> HBoxContainer:
 	var m := MarginContainer.new()
@@ -222,91 +225,127 @@ func _preview() -> void:
 func show_home() -> void:
 	_clear()
 	main.go_menu()
+	home_active = true
 	var top := MarginContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for s in ["left", "right"]: top.add_theme_constant_override("margin_" + s, 20)
 	top.add_theme_constant_override("margin_top", 22)
 	screen.add_child(top)
 	var bar := K.hbox(10)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(bar)
 	var pchip := K.chip("crown", str(Game.player().name))
 	bar.add_child(pchip)
-	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.add_child(sp)
+	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sp.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(sp)
 	bar.add_child(K.chip("star", str(Game.total_stars())))
 	var cchip := K.chip("coin", str(Game.coins()))
 	home_coin_chip = cchip
 	bar.add_child(cchip)
-	# title
-	var tm := MarginContainer.new()
-	tm.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	tm.add_theme_constant_override("margin_top", 120)
-	tm.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.add_child(tm)
-	var tv := K.vbox(-14)
-	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tm.add_child(tv)
-	var words := Game.title().to_upper().split(" ")
-	var line1 := " ".join(words.slice(0, 2)) if words.size() > 2 else Game.title().to_upper()
-	var line2 := " ".join(words.slice(2)) if words.size() > 2 else ""
-	var t1 := K.label(line1, 92, Color("ffe14d"), Color("2b2140"), 26)
-	var t2 := K.label(line2, 120, Color.WHITE, Color("2b2140"), 30)
-	tv.add_child(t1)
-	if line2 != "": tv.add_child(t2)
+	var hint := K.label("Drag to explore  -  tap a building", 28, Color.WHITE, Color("2b2140"), 10)
+	hint.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	hint.offset_top = 104
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(hint)
 	if int(Game.progress().streak) >= 2:
-		tv.add_child(K.label("WIN STREAK x%d  -  coins x%.2f" % [int(Game.progress().streak), Game.streak_mult()], 30, Color("ffe14d"), Color("2b2140"), 10))
-	for t in [t1, t2]:
-		t.pivot_offset = Vector2(360, 60)
-		var tw: Tween = t.create_tween().set_loops()
-		tw.tween_property(t, "rotation", 0.035, 1.2).set_trans(Tween.TRANS_SINE)
-		tw.tween_property(t, "rotation", -0.035, 1.2).set_trans(Tween.TRANS_SINE)
-	# tap anywhere on the scene = play (fewest possible clicks)
+		var stl := K.label("WIN STREAK x%d  -  coins x%.2f" % [int(Game.progress().streak), Game.streak_mult()], 30, Color("ffe14d"), Color("2b2140"), 10)
+		stl.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		stl.offset_top = 146
+		stl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.add_child(stl)
+	# bottom: always one tap to play
 	var next := _next_level()
-	var catcher := Button.new()
-	catcher.flat = true
-	catcher.focus_mode = Control.FOCUS_NONE
-	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
-	catcher.offset_top = 330; catcher.offset_bottom = -430
-	catcher.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	catcher.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
-	catcher.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
-	catcher.pressed.connect(func(): Sfx.play("go"); main.start_level(next))
-	screen.add_child(catcher)
-	# buttons
 	var bm := MarginContainer.new()
 	bm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bm.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bm.add_theme_constant_override("margin_bottom", 36)
+	bm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bm.add_theme_constant_override("margin_bottom", 30)
 	screen.add_child(bm)
 	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bm.add_child(cc)
-	var v := K.vbox(16)
+	var v := K.vbox(12)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.custom_minimum_size = Vector2(600, 0)
 	cc.add_child(v)
 	v.add_child(_unlock_bar())
 	var lv := Levels.get_level(next)
-	var play := K.button("PLAY", "", Vector2(0, 170), 84, "play")
+	var play := K.button("PLAY  %d" % next, "GreenButton", Vector2(0, 140), 72, "play")
 	play.pressed.connect(func(): Sfx.play("go"); main.start_level(next))
 	v.add_child(play)
-	v.add_child(K.label("Level %d  -  %s" % [next, lv.name], 30, Color.WHITE, Color("2b2140"), 10))
+	var nl := K.label(str(lv.name), 30, Color.WHITE, Color("2b2140"), 10)
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nl)
 	var pulse := play.create_tween().set_loops()
-	play.pivot_offset = Vector2(300, 85)
-	pulse.tween_property(play, "scale", Vector2(1.06, 1.06), 0.5).set_trans(Tween.TRANS_SINE)
-	pulse.tween_property(play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
-	var h := K.hbox(14)
-	var up := K.button("", "BlueButton", Vector2(132, 110), 30, "power")
-	up.pressed.connect(func(): show_upgrades(false))
-	var lvls := K.button("", "", Vector2(132, 110), 30, "star")
-	lvls.pressed.connect(func(): show_map(next))
-	var cm := K.button("", "PinkButton", Vector2(132, 110), 30, "crown")
-	cm.pressed.connect(func(): show_create(false))
-	var gear := K.button("", "WhiteButton", Vector2(132, 110), 30, "gear")
-	gear.pressed.connect(func(): show_settings(true))
-	for bt in [up, lvls, cm, gear]: h.add_child(bt)
-	if _can_afford_any():
-		_badge(up)
-	v.add_child(h)
+	play.pivot_offset = Vector2(300, 70)
+	pulse.tween_property(play, "scale", Vector2(1.05, 0.96), 0.45).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(play, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
+	_slide_up(v)
+	# building info + notification badges
+	var c = main.world.city
+	if c:
+		c.set_info("hq", "LEVEL %d" % next, false)
+		c.set_info("tower", "%d/%d stars" % [Game.total_stars(), Levels.count() * 3], false)
+		c.set_info("gym", "upgrades", _can_afford_any())
+		c.set_info("armory", "weapons", _weapon_affordable())
+		c.set_info("vault", "daily gift!" if Game.daily_available() else "chest %d/%d" % [int(Game.progress().chest), Game.CHEST_EVERY], Game.daily_available())
+		c.set_info("wardrobe", "hats & colours", false)
+		c.set_info("settings", "", false)
+
+func _weapon_affordable() -> bool:
+	var owned: Array = Game.progress().get("weapons", [])
+	for w in Defs.WEAPONS:
+		if owned.has(w.id): continue
+		if Game.total_stars() >= int(w.get("stars", 0)) and Game.coins() >= int(w.get("cost", 0)):
+			return true
+	return false
+
+## A building in the hub was tapped.
+func on_building(action: String) -> void:
+	if not home_active: return
+	match action:
+		"play":
+			Sfx.play("go")
+			main.start_level(_next_level())
+		"map": show_map(_next_level())
+		"armory": show_upgrades(true)
+		"gym": show_upgrades(false)
+		"wardrobe": show_create(false)
+		"settings": show_settings(true)
+		"vault": show_vault()
+
+## Treasure vault: daily gift when available, otherwise chest progress.
+func show_vault() -> void:
 	if Game.daily_available():
-		show_daily.call_deferred()
+		show_daily()
+		return
+	var o := _new_overlay(0.5)
+	var v := K.centered_panel(o, 560)
+	v.add_child(K.label("TREASURE VAULT", 56, Color("ffcf3f"), Color("2b2140"), 14))
+	var ch := int(Game.progress().chest)
+	v.add_child(K.label("Win %d more level%s to open the next chest!" % [Game.CHEST_EVERY - ch, "" if Game.CHEST_EVERY - ch == 1 else "s"], 28, Color("6f6790")))
+	var pips := K.hbox(10)
+	for k in Game.CHEST_EVERY:
+		var pc := PanelContainer.new()
+		pc.custom_minimum_size = Vector2(110, 40)
+		pc.add_theme_stylebox_override("panel", K._sb(Color("ffc21a") if k < ch else Color("e2e6f5"), Color("e09a1f") if k < ch else Color("c9cfe3"), 5, 14))
+		pips.add_child(pc)
+	v.add_child(pips)
+	v.add_child(K.label("Daily gift: come back tomorrow", 26, Color("6f6790")))
+	var b := K.button("OK", "GreenButton", Vector2(0, 100), 44)
+	b.pressed.connect(_close_overlay)
+	v.add_child(b)
+	_pop_in(v.get_parent().get_parent())
+
+func _slide_up(c: Control) -> void:
+	c.modulate.a = 0.0
+	await get_tree().process_frame
+	if not is_instance_valid(c): return
+	var y0 := c.position.y
+	c.position.y = y0 + 220
+	c.modulate.a = 1.0
+	var tw := c.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(c, "position:y", y0, 0.55)
 
 func _badge(c: Control) -> void:
 	var d := K.label("!", 30, Color.WHITE, Color("b02a3a"), 8)
@@ -424,10 +463,9 @@ func show_map(focus := 0) -> void:
 	var h := _top_bar(show_home, "Levels")
 	h.add_child(K.chip("star", "%d/%d" % [Game.total_stars(), Levels.count() * 3]))
 	h.add_child(K.chip("coin", str(Game.coins())))
-	var scroll := ScrollContainer.new()
+	var scroll := BounceScroll.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.offset_top = 120
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	screen.add_child(scroll)
 	var cc := CenterContainer.new()
 	cc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -459,7 +497,7 @@ func show_map(focus := 0) -> void:
 		await get_tree().process_frame
 		if is_instance_valid(scroll) and is_instance_valid(focus_ctrl):
 			var idx: int = focus_ctrl.ids.find(focus)
-			scroll.scroll_vertical = int(focus_ctrl.position.y + focus_ctrl.node_y(idx) - 500)
+			scroll.scroll_to(focus_ctrl.position.y + focus_ctrl.node_y(idx) - 500)
 
 func show_level_popup(id: int) -> void:
 	var o := _new_overlay()
@@ -501,7 +539,7 @@ func show_upgrades(weapons_tab: bool) -> void:
 	bg.color = Color(0.1, 0.12, 0.3, 0.45)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	screen.add_child(bg)
-	var h := _top_bar(show_home, "Armory")
+	var h := _top_bar(show_home, "Armory" if weapons_tab else "Training Gym")
 	h.add_child(K.chip("star", str(Game.total_stars())))
 	h.add_child(K.chip("coin", str(Game.coins())))
 	var body := MarginContainer.new()
@@ -523,9 +561,8 @@ func show_upgrades(weapons_tab: bool) -> void:
 	var st := Game.run_stats()
 	var sum := K.label("Start %d soldiers  -  Damage x%.2f  -  Fire rate x%.2f" % [st.start, st.dmg, st.rate], 25, Color.WHITE, Color("2b2140"), 8)
 	outer.add_child(sum)
-	var scroll := ScrollContainer.new()
+	var scroll := BounceScroll.new()
 	scroll.custom_minimum_size = Vector2(660, 900)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	outer.add_child(scroll)
 	var list := K.vbox(12)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL

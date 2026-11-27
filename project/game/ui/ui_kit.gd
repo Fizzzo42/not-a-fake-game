@@ -106,12 +106,14 @@ static func button(text: String, variation := "", size := Vector2(0, 86), font :
 		b.icon = icon(ic)
 		b.expand_icon = false
 	b.pressed.connect(func(): Sfx.play("tap", randf_range(0.95, 1.1)))
+	# squash on press, under-damped spring back on release (jelly button)
 	b.button_down.connect(func():
 		b.pivot_offset = b.size * 0.5
-		b.create_tween().tween_property(b, "scale", Vector2(0.88, 0.88), 0.06))
+		b.create_tween().tween_property(b, "scale", Vector2(1.07, 0.84), 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT))
 	b.button_up.connect(func():
-		var tw := b.create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.45))
+		var tw := b.create_tween()
+		tw.tween_property(b, "scale", Vector2(0.94, 1.08), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT))
 	return b
 
 static func icon_rect(name: String, size := 48) -> TextureRect:

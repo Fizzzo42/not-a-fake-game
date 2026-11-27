@@ -24,6 +24,26 @@ func _ready() -> void:
 	match sc:
 		"home":
 			main.ui.show_home(); await _wait(1.2); _shot("home")
+		"hub":
+			main.ui.show_home(); await _wait(2.2); _shot("hub")
+			var c = main.world.city
+			c.focus = Vector2(-6.5, -2.0); await _wait(1.5); _shot("hub_left")
+			c.focus = Vector2(6.5, -5.5); await _wait(1.5); _shot("hub_right")
+			c.dragging = true; c.focus = Vector2(-13.0, -1.0); await _wait(0.3); _shot("hub_rubber")
+			c.dragging = false; await _wait(0.7); _shot("hub_springback")
+		"closeup":
+			main.ui.show_home(); await _wait(2.0)
+			main.ui._clear()
+			var c = main.world.city
+			var keys := ["hq", "tower", "armory", "gym", "wardrobe", "vault", "settings"] if lvl < 1 or a.size() < 4 else [a[3]]
+			for k in keys:
+				var p: Vector3 = c.buildings[k].pos
+				var yaw: float = c.buildings[k].node.rotation.y
+				var fwd := Vector3(sin(yaw), 0, cos(yaw))
+				var hgt: float = CityView.HEIGHT[k]
+				c.override_cam = [p + fwd * (hgt * 2.3 + 6.0) + Vector3(0, hgt * 1.2 + 2.0, 0) + fwd.cross(Vector3.UP) * 3.0, p + Vector3(0, hgt * 0.42, 0)]
+				for kk in c.buildings: c.buildings[kk].label.visible = false; c.buildings[kk].sub.visible = false
+				await _wait(0.4); _shot("city_" + k)
 		"create":
 			main.ui.show_create(true); await _wait(1.5); _shot("create")
 		"map":

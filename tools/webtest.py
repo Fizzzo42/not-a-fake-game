@@ -37,6 +37,29 @@ async def main():
         s = await st(pg)
         ok("hold & drag starts the run", s and s.get("started"), s)
         await pg.screenshot(path=f"{OUT}/web_{PFX}_firstrun.png")
+        # returning player -> city hub (state menu); drag pans the town; PLAY button starts the next level
+        await pg.reload(wait_until="load")
+        s = None
+        for _ in range(240):
+            s = await st(pg)
+            if s and s["state"] == "menu": break
+            await pg.wait_for_timeout(500)
+        ok("returning player lands in the city hub", s and s["state"] == "menu", s)
+        await pg.wait_for_timeout(3000)
+        s = await st(pg)
+        print("hub draw calls:", s and s["draws"], "fps:", s and s["fps"])
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_hub.png")
+        await pg.mouse.move(300, 420); await pg.mouse.down()
+        for k in range(12):
+            await pg.mouse.move(300 - k * 18, 420 + k * 6); await pg.wait_for_timeout(16)
+        await pg.mouse.up(); await pg.wait_for_timeout(1500)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_hub_drag.png")
+        s = await st(pg)
+        ok("hub still alive after drag", s and s["state"] == "menu", s)
+        await pg.mouse.click(195, 742); await pg.wait_for_timeout(2500)
+        s = await st(pg)
+        ok("PLAY in hub starts a level", s and s["state"] == "run", s)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_play_from_hub.png")
         title = await pg.title()
         ok("page title", title == "Not A Fake Game", title)
         await ctx.close()
