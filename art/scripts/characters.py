@@ -1,6 +1,8 @@
 # Characters: chibi soldier (+ body for the commander), hats, Blorb enemy, Chonk brute, Grumblebot boss, barrel.
 # Soldiers face Blender +Y (= Godot -Z, running away from the camera). Enemies face Blender -Y (towards the camera).
 exec(open('/workspace/not-a-fake-game/art/scripts/lib.py').read())
+import random, math
+random.seed(4)
 
 def soldier_core(face_details=True):
     disc((0, 0, 0.004), 0.17, 'shadow', scl=(1, 1.1, 1))
@@ -8,8 +10,10 @@ def soldier_core(face_details=True):
         sphere((s * 0.055, 0.01, 0.035), 0.045, 'gun_dark', scl=(1, 1.35, 0.75), seg=8, rings=5)
         sphere((s * 0.105, 0.03, 0.16), 0.038, 'tint_light', scl=(1, 1, 1.2), seg=8, rings=5)
         sphere((s * 0.15, 0, 0.34), 0.03, 'skin_shade', seg=6, rings=4)
-        sphere((s * 0.052, 0.128, 0.35), 0.026, 'eye', scl=(0.85, 0.5, 1.15), seg=8, rings=5)
-        sphere((s * 0.052 + 0.009, 0.142, 0.362), 0.008, 'white', seg=6, rings=3)
+        sphere((s * 0.054, 0.126, 0.345), 0.031, 'eye', scl=(0.88, 0.5, 1.18), seg=12, rings=8)
+        sphere((s * 0.054 + 0.011, 0.142, 0.36), 0.0105, 'white', seg=8, rings=5)
+        sphere((s * 0.054 - 0.008, 0.141, 0.332), 0.0055, 'white', seg=6, rings=4)
+        box((s * 0.056, 0.128, 0.392), (0.036, 0.012, 0.009), 'brown_dark', rot=(0, s * -10, 0), bevel=0.004, segs=1)
         sphere((s * 0.088, 0.112, 0.315), 0.024, 'blush', scl=(1.2, 0.4, 0.7), seg=6, rings=4)
     sphere((0, 0, 0.14), 0.1, 'tint_mid', scl=(1.05, 0.95, 1.1), seg=12, rings=8)
     torus((0, 0, 0.115), 0.098, 0.014, 'brown_dark', scl=(1.05, 0.95, 1), seg=12, rseg=5)
@@ -20,8 +24,9 @@ def soldier_core(face_details=True):
     box((0.02, 0.125, 0.115), (0.03, 0.04, 0.06), 'gun_light', bevel=0.008, segs=1)
     cyl((0.02, 0.25, 0.172), 0.018, 0.018, 0.06, 'gun_light', rot=(90, 0, 0), seg=8)
     cyl((0.02, 0.285, 0.172), 0.023, 0.023, 0.016, 'orange', rot=(90, 0, 0), seg=8)
-    sphere((0, 0, 0.345), 0.145, 'skin', scl=(1.06, 1, 0.95), seg=16, rings=10)
-    sphere((0, 0.138, 0.305), 0.014, 'mouth', scl=(1.3, 0.5, 0.6), seg=8, rings=5)
+    sphere((0, 0, 0.345), 0.148, 'skin', scl=(1.08, 1.02, 0.96), seg=20, rings=14)
+    sphere((0, 0.139, 0.302), 0.015, 'mouth', scl=(1.4, 0.5, 0.55), seg=10, rings=6)
+    sphere((0, 0.147, 0.296), 0.007, 'blush', scl=(1.4, 0.5, 0.6), seg=6, rings=4)
     box((0, -0.105, 0.165), (0.12, 0.07, 0.12), 'tint_dark', bevel=0.022, segs=1)
     box((0, -0.14, 0.2), (0.1, 0.022, 0.05), 'tint_deep', bevel=0.008, segs=1)
     cyl((0.04, -0.11, 0.27), 0.006, 0.006, 0.11, 'gun_dark', seg=6)
@@ -104,6 +109,25 @@ def blorb(k=1.0, extras=False):
     sphere((0, -0.1 * k, 0.16 * k), 0.13 * k, 'tint_pale', scl=(1, 0.6, 0.9), seg=12, rings=8)
     sphere((0, -0.178 * k, 0.17 * k), 0.04 * k, 'mouth', scl=(1.3, 0.4, 0.6), seg=10, rings=6)
 reset(); blorb(); export('blorb')
+# candy world: gumdrop blob with sprinkles + licked-lollipop tongue
+reset(); blorb()
+for i in range(14):
+    a = random.uniform(0, 6.28); z = random.uniform(0.2, 0.36); r = 0.2 * math.sqrt(max(0.0, 1 - ((z - 0.2) / 0.19) ** 2)) + 0.004
+    box((r * math.cos(a), r * math.sin(a), z), (0.035, 0.011, 0.011), random.choice(['yellow', 'cyan', 'white', 'lime', 'red']), rot=(random.uniform(0, 90), random.uniform(0, 90), math.degrees(a)))
+sphere((0, 0, 0.385), 0.03, 'red', seg=8, rings=5)
+sphere((0.03, -0.19, 0.15), 0.022, 'pink', scl=(1, 1.4, 0.5), seg=8, rings=5)
+export('blorb_candy')
+# snow world: fluffy yeti blob with fur tufts and earmuffs
+reset(); blorb()
+for i in range(13):
+    a = random.uniform(0, 6.28); z = random.uniform(0.08, 0.34)
+    rr = 0.2 * math.sqrt(max(0.0, 1 - ((z - 0.2) / 0.2) ** 2))
+    if math.sin(a) < -0.6 and 0.12 < z < 0.33: continue  # keep the face clear
+    sphere((rr * math.cos(a), rr * math.sin(a) * 0.95, z), 0.05, 'white', scl=(1, 1, 0.8), seg=7, rings=4)
+torus((0, 0, 0.3), 0.2, 0.016, 'navy', rot=(90, 0, 0), scl=(1, 1, 1), seg=18, rseg=5)
+for s_ in (-1, 1):
+    sphere((s_ * 0.2, 0, 0.27), 0.055, 'pink', seg=10, rings=6)
+export('blorb_snow')
 reset(); blorb(2.4)
 k = 2.4
 sphere((0, 0, 0.36 * k), 0.17 * k, 'metal', scl=(1.05, 1.05, 0.8), cut_below=0.15, seg=16, rings=10)
@@ -144,6 +168,16 @@ for a in range(6):
     import math as _m
     ang = _m.pi + 0.3 + a * 0.5
     sphere((0.48 * _m.cos(ang) * 1.1, -0.84, 1.0 + 0.3 * _m.sin(ang) * 0 + (0.18 if a in (0, 5) else -0.18 if a in (2, 3) else 0)), 0.03, 'metal_dark', seg=6, rings=4)
+for s in (-1, 1):
+    box((s * 0.32, -0.95, 2.02), (0.42, 0.1, 0.1), 'black', rot=(0, s * -24, 0), bevel=0.04, segs=2)   # angry brow
+    sphere((s * 0.62, -0.72, 1.32), 0.1, 'blush', scl=(1.2, 0.35, 0.7), seg=10, rings=6)               # rosy cheeks
+    sphere((s * 0.98, -0.1, 1.95), 0.32, 'gold', scl=(1.1, 1.1, 0.6), cut_below=-0.1, seg=16, rings=10)  # shoulder pads
+    for k in range(3):
+        sphere((s * (0.75 + k * 0.1), -0.55 + k * 0.02, 2.1 - k * 0.12), 0.035, 'metal_dark', seg=6, rings=4)
+torus((0, 0, 0.72), 0.95, 0.07, 'brown_dark', scl=(1.1, 1, 1), seg=28, rseg=6)
+box((0, -0.97, 0.72), (0.26, 0.06, 0.18), 'gold', bevel=0.03, segs=1)
+sphere((0.5, -0.82, 0.62), 0.09, 'wood', scl=(1, 0.6, 1.4), seg=8, rings=5)   # wrench pouch
+star((-0.5, -0.86, 0.66), 0.09, 0.04, 0.03, 'gold', rot=(90, 0, 0))
 export('boss')
 
 # --- Number barrel ---

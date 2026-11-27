@@ -108,13 +108,13 @@ func _lineup() -> void:
 	w.build({"world": 0, "length": 40}, null)
 	w.showcase_count = 0
 	w.set_look(Color("4aa3ff"), "helmet", Defs.WEAPONS[0])
-	var items := [["soldier", Color("4aa3ff")], ["commander", Color("ff5d8f")], ["blorb", Color("b06bff")], ["chonk", Color("b06bff")], ["barrel", Color("ff5d5d")], ["boss", Color("ff8a5b")]]
+	var items := [["soldier", Color("4aa3ff")], ["commander", Color("ff5d8f")], ["blorb", Color("b06bff")], ["blorb_candy", Color("ff7ab8")], ["blorb_snow", Color("8fd3ff")], ["chonk", Color("b06bff")], ["barrel", Color("ff5d5d")], ["boss", Color("ff8a5b")]]
 	var x := -3.6
 	for it in items:
 		var m := MeshInstance3D.new()
 		m.mesh = Assets.mesh(it[0])
 		m.material_override = Assets.mat("char", it[1])
-		var sc := 2.6 if it[0] in ["soldier", "commander", "blorb"] else (1.0 if it[0] != "boss" else 0.75)
+		var sc := 2.6 if it[0] in ["soldier", "commander", "blorb", "blorb_candy", "blorb_snow"] else (1.0 if it[0] != "boss" else 0.75)
 		m.scale = Vector3.ONE * sc
 		m.position = Vector3(x, 0, 0)
 		m.rotation.y = 0.35 if it[0] in ["soldier", "commander"] else -0.25

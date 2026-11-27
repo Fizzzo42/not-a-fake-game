@@ -30,6 +30,7 @@ var citizens: Array = []
 var clouds_mm: MultiMesh
 var clouds: Array = []
 var intro := 1.0
+var labels_on := true
 var override_cam: Array = []    # [pos, look] (screenshot harness close-ups)
 
 func build(camera: Camera3D) -> void:
@@ -161,6 +162,7 @@ func _label(text: String, size: int, col: Color, outline: Color) -> Label3D:
 	return l
 
 func set_labels(on: bool) -> void:
+	labels_on = on
 	for key in buildings:
 		var b: Dictionary = buildings[key]
 		b.label.visible = on
@@ -169,6 +171,7 @@ func set_labels(on: bool) -> void:
 
 func set_info(key: String, sub_text: String, badge: bool) -> void:
 	if not buildings.has(key): return
+	labels_on = true
 	buildings[key].sub.text = sub_text
 	buildings[key].label.visible = true
 	buildings[key].sub.visible = true
@@ -325,6 +328,7 @@ func update(dt: float, squad_hint := Vector3.ZERO) -> void:
 			var bt := fmod(time * 1.6 + b.wob, 1.0)
 			b.badge.position.y = b.label.position.y + 0.35 + absf(sin(bt * PI)) * 0.45
 			b.badge.scale = Vector3(1.0 + 0.15 * (1.0 - absf(sin(bt * PI))), 1.0 - 0.1 * (1.0 - absf(sin(bt * PI))), 1.0)
+	_declutter_labels(dt)
 	var hq: Dictionary = buildings.get("hq", {})
 	if hq:
 		hq.label.scale = Vector3.ONE * (1.0 + 0.07 * sin(time * 5.0))
@@ -353,3 +357,43 @@ func _apply_cam() -> void:
 	var pose := cam_pose() if override_cam.is_empty() else override_cam
 	cam.fov = cam_fov() if override_cam.is_empty() else 34.0
 	cam.look_at_from_position(pose[0], pose[1], Vector3.UP)
+
+## Fade out labels that collide with a nearer label or sit under the top bar / bottom PLAY area.
+func _declutter_labels(dt: float) -> void:
+	if cam == null or not labels_on: return
+	var vs := get_viewport().get_visible_rect().size
+	var top_zone := 140.0
+	var bottom_zone := vs.y - 400.0
+	var order := buildings.keys()
+	order.sort_custom(func(a, b): return cam.global_position.distance_to(buildings[a].label.position) < cam.global_position.distance_to(buildings[b].label.position))
+	if order.has("hq"):   # the play building always wins
+		order.erase("hq"); order.push_front("hq")
+	var placed: Array[Rect2] = []
+	for key in order:
+		var b: Dictionary = buildings[key]
+		var lp: Vector3 = b.label.position
+		var target := 1.0
+		var r := Rect2()
+		if cam.is_position_behind(lp):
+			target = 0.0
+		else:
+			var c := cam.unproject_position(lp)
+			var unit := cam.unproject_position(lp + cam.global_transform.basis.x).distance_to(c)
+			var w := maxf(str(b.label.text).length(), str(b.sub.text).length() * 0.62) * 0.4 * unit
+			var h := 1.35 * unit
+			r = Rect2(c.x - w * 0.5, c.y - h * 0.4, w, h)
+			if r.end.y > bottom_zone or r.position.y < top_zone or r.end.x < 0.0 or r.position.x > vs.x:
+				target = 0.0
+			else:
+				for o in placed:
+					if o.grow(-4.0).intersects(r):
+						target = 0.0
+						break
+		if target > 0.0:
+			placed.append(r)
+		var a: float = move_toward(b.label.modulate.a, target, dt * 5.0)
+		for l in [b.label, b.sub, b.badge]:
+			l.modulate.a = a
+			l.outline_modulate.a = a
+		var pop := 0.85 + 0.15 * a
+		b.label.scale = Vector3.ONE * pop if key != "hq" else b.label.scale

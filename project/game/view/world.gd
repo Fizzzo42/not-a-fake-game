@@ -216,6 +216,7 @@ func build(level: Dictionary, run_sim: RunSim) -> void:
 	world_idx = int(level.get("world", 0))
 	wdef = Defs.WORLDS[world_idx]
 	Assets.set_world_palette(wdef.palette)
+	blorb_mm.mesh = Assets.mesh({"meadow": "blorb", "candy": "blorb_candy", "snow": "blorb_snow"}.get(str(wdef.palette), "blorb"))
 	env.fog_light_color = wdef.fog
 	env.background_color = wdef.sky_bottom
 	sky.material_override.set_shader_parameter("top", wdef.sky_top)
@@ -623,6 +624,8 @@ func _update_enemies(dt: float) -> void:
 					var hop := absf(sin(time * (7.0 if g.active else 2.5) + k)) * (0.18 if g.active else 0.04)
 					m.position = Vector3(g.x + o.x, hop, -(g.d + 0.6) + o.y)
 					m.material_override.set_shader_parameter("flash", 0.6 if g.hit_t > 0.0 else 0.0)
+					if g.hit_t > 0.0:
+						m.scale = m.scale.lerp(Vector3(1.15, 0.85, 1.15) * m.get_meta("base_s", m.scale.y), 0.5) if m.has_meta("base_s") else m.scale
 			g.hit_t = maxf(0.0, g.hit_t - dt)
 			if vis:
 				lab.text = str(int(ceil(g.hp)))
@@ -640,13 +643,21 @@ func _update_enemies(dt: float) -> void:
 			Sfx.play("pop", randf_range(0.9, 1.2))
 		group_shown[gi] = shown_n
 		var hop := 1.0 if g.active else 0.0
+		var hit: bool = g.hit_t > 0.0
+		var hf := int(time * 24.0)
 		for k in shown_n:
 			if n >= ENEMY_CAP: break
 			var s := enemy_slots[k]
 			var p := Vector3(c.x + s.x, 0, c.z + s.y)
-			blorb_mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, sin(time * 3.0 + k) * 0.25 * hop).scaled(Vector3.ONE * ENEMY_SCALE), p))
+			# hit reaction: a rotating subset of the blob squashes, recoils and flashes white
+			var react := hit and (k + hf) % 3 == 0
+			var sq := Vector3(1.22, 0.74, 1.22) if react else Vector3.ONE
+			if react: p.z -= 0.06
+			blorb_mm.set_instance_transform(n, Transform3D(Basis(Vector3.UP, sin(time * 3.0 + k) * 0.25 * hop).scaled(sq * ENEMY_SCALE), p))
 			blorb_mm.set_instance_color(n, ecol)
+			blorb_mm.set_instance_custom_data(n, Color(fmod(float(k) * 0.137, 1.0), 0.65 if react else 0.0, 0, 0))
 			n += 1
+		g.hit_t = maxf(0.0, g.hit_t - dt)
 		lab.text = str(g.n)
 		lab.position = Vector3(c.x, 1.3 + 0.4 * sqrt(float(shown_n)) * 0.3, c.z)
 	blorb_mm.visible_instance_count = n
@@ -754,7 +765,8 @@ func _update_boss(dt: float) -> void:
 	boss_mi.position = Vector3(0, bob, -(b.d + 1.8))
 	boss_mi.rotation.z = sin(time * 4.0) * (0.05 if walking else 0.015)
 	var s := 1.0 + 0.03 * sin(time * 2.0)
-	boss_mi.scale = Vector3(s, 2.0 - s, s) * BOSS_SCALE
+	var hs := 0.06 if b.hit_t > 0.0 else 0.0
+	boss_mi.scale = Vector3(s + hs, 2.0 - s - hs, s + hs) * BOSS_SCALE
 	boss_mat.set_shader_parameter("flash", 0.45 if b.hit_t > 0.0 else 0.0)
 	b.hit_t = maxf(0.0, b.hit_t - dt)
 
@@ -837,8 +849,8 @@ func _update_camera(dt: float) -> void:
 			fov = 56.0 if portrait else 50.0
 			var db := _frame_dist(fov, portrait, rb, 5.6)
 			cam_dist = lerpf(cam_dist, db, minf(1.0, dt * 2.0))
-			want_look = Vector3(sx * 0.3, 0.8, squad_front - (6.5 if portrait else 3.2 - rb * 0.6))
-			want_pos = want_look + Vector3(sx * 0.1, 0.62, 0.78).normalized() * (cam_dist + 4.0)
+			want_look = Vector3(sx * 0.3, 0.8, squad_front - (6.5 - rb * 0.6 if portrait else 3.2 - rb * 0.6))
+			want_pos = want_look + Vector3(sx * 0.1, 0.62, 0.78).normalized() * (cam_dist + 4.0 + rb * 0.8)
 		_:
 			# zoomed-out chase cam that frames the full lane width AND the whole squad (any size, any aspect)
 			var r := _squad_r(sim.troops if sim else 10)
