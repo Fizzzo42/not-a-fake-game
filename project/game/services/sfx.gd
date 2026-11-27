@@ -2,8 +2,9 @@ extends Node
 ## Audio autoload: pooled SFX players with per-sound rate limiting + crossfading music.
 
 const SOUNDS := ["shoot0", "shoot1", "shoot2", "hit", "pop", "lose_troop", "gate_good", "gate_bad", "gate_power", "gate_tick",
-	"explode", "explode_big", "coin", "boss_roar", "stomp", "click", "upgrade", "star", "win", "lose", "whoosh"]
-const MIN_GAP := {"shoot": 0.07, "hit": 0.05, "pop": 0.045, "gate_tick": 0.06, "lose_troop": 0.08, "coin": 0.05}
+	"explode", "explode_big", "coin", "boss_roar", "stomp", "click", "upgrade", "star", "win", "lose", "whoosh",
+	"chest", "combo", "unlock", "go", "tap", "boss_hit"]
+const MIN_GAP := {"coin_": 0.0, "boss_hit": 0.09, "combo": 0.1, "shoot": 0.07, "hit": 0.05, "pop": 0.045, "gate_tick": 0.06, "lose_troop": 0.08, "coin": 0.05}
 const VOL := {"shoot": -9.0, "hit": -12.0, "pop": -6.0, "gate_tick": -8.0, "click": -4.0, "lose_troop": -4.0}
 
 var streams := {}

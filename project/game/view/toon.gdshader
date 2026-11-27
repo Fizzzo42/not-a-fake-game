@@ -15,6 +15,11 @@ uniform float sway = 0.0;
 uniform float ao_height = 0.0;
 uniform float flash = 0.0;
 uniform float rim_strength = 0.3;
+// procedural run cycle for the soldier/commander rig-less meshes (feet, arms, waddle, head bounce)
+uniform float run_amount = 0.0;
+uniform float run_speed = 15.0;
+// idle squash & stretch (enemies, menu squad)
+uniform float breathe = 0.0;
 
 varying vec3 v_tint;
 varying float v_flash;
@@ -24,6 +29,30 @@ void vertex() {
 	float phase = INSTANCE_CUSTOM.x * 6.2831;
 	float t = TIME * bob_speed + phase;
 	float lift = smoothstep(0.0, 0.05, VERTEX.y);
+	if (run_amount > 0.0) {
+		float rt = TIME * run_speed + phase;
+		float sr = sin(rt);
+		float side = sign(VERTEX.x);
+		float foot = (1.0 - smoothstep(0.075, 0.095, VERTEX.y)) * step(0.012, abs(VERTEX.x)) * step(0.006, VERTEX.y);
+		VERTEX.z += -sr * side * 0.06 * foot * run_amount;
+		VERTEX.y += max(0.0, sr * side) * 0.04 * foot * run_amount;
+		float arm = smoothstep(0.08, 0.095, abs(VERTEX.x)) * (1.0 - smoothstep(0.21, 0.24, VERTEX.y)) * smoothstep(0.1, 0.12, VERTEX.y);
+		VERTEX.z += sr * side * 0.035 * arm * run_amount;
+		float body = smoothstep(0.06, 0.12, VERTEX.y);
+		float hop = abs(cos(rt)) * 0.035 * run_amount;
+		float rock = sr * 0.09 * run_amount;
+		vec2 xy = VERTEX.xy;
+		VERTEX.x = mix(xy.x, xy.x * cos(rock) - (xy.y - 0.05) * sin(rock), body);
+		VERTEX.y = mix(xy.y, xy.x * sin(rock) + (xy.y - 0.05) * cos(rock) + 0.05, body) + hop * body;
+		float head = smoothstep(0.22, 0.3, xy.y);
+		VERTEX.y += (abs(cos(rt - 0.9)) - 0.5) * 0.02 * head * run_amount;
+		VERTEX.z += -0.025 * body * run_amount * smoothstep(0.1, 0.45, xy.y);
+	}
+	if (breathe > 0.0) {
+		float bt = TIME * 3.2 + phase;
+		VERTEX.y *= 1.0 + sin(bt) * breathe;
+		VERTEX.xz *= 1.0 - sin(bt) * breathe * 0.5;
+	}
 	VERTEX.y += abs(sin(t)) * bob_amount * lift;
 	VERTEX.x += sin(t) * sway * VERTEX.y;
 	v_tint = mix(tint, COLOR.rgb, use_instance);

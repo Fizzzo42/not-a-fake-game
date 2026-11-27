@@ -105,9 +105,13 @@ static func button(text: String, variation := "", size := Vector2(0, 86), font :
 	if ic != "":
 		b.icon = icon(ic)
 		b.expand_icon = false
-	b.pressed.connect(func(): Sfx.play("click"))
-	b.button_down.connect(func(): b.pivot_offset = b.size * 0.5; b.scale = Vector2(0.96, 0.96))
-	b.button_up.connect(func(): b.scale = Vector2.ONE)
+	b.pressed.connect(func(): Sfx.play("tap", randf_range(0.95, 1.1)))
+	b.button_down.connect(func():
+		b.pivot_offset = b.size * 0.5
+		b.create_tween().tween_property(b, "scale", Vector2(0.88, 0.88), 0.06))
+	b.button_up.connect(func():
+		var tw := b.create_tween().set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.45))
 	return b
 
 static func icon_rect(name: String, size := 48) -> TextureRect:

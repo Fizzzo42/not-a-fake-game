@@ -131,7 +131,88 @@ def song(name, bpm, prog, scale, bars_melody_seed, minor=False, swing=0.0, lead_
     os.remove(tmp)
 
 MAJ, MIN, SUS = [0, 4, 7], [0, 3, 7], [0, 5, 7]
-song('music_menu', 96, [(0, MAJ), (9 - 12, MIN), (5 - 12, MAJ), (7 - 12, MAJ)] * 2, [0, 2, 4, 7, 9], 11, swing=0.15, lead_duty=0.5, gain=0.55)
-song('music_run', 128, [(0, MAJ), (7 - 12, MAJ), (9 - 12, MIN), (5 - 12, MAJ), (0, MAJ), (7 - 12, MAJ), (5 - 12, MAJ), (7 - 12, SUS)] * 2, [0, 2, 4, 7, 9], 5, gain=0.6)
-song('music_boss', 140, [(9 - 12, MIN), (5 - 12, MAJ), (7 - 12, MAJ), (4 - 12, MAJ)] * 2, [0, 3, 5, 7, 10], 23, lead_duty=0.125, energy=2, gain=0.62)
+
+# ---- v2: hand-written hooks, 4-on-the-floor + sidechain pump, seamless loops (echo wraps around) ----
+def parse(bar):  # 8 eighth-note slots: int = note (semitones from C5), '-' = hold, '.' = rest
+    out = []; toks = bar.split()
+    for k, tk in enumerate(toks):
+        if tk in '.-': continue
+        L = 1
+        while k + L < 8 and toks[k + L] == '-': L += 1
+        out.append((k, int(tk), L))
+    return out
+def clap():
+    t = T(0.18); n = highp(noise(0.18), 1000)
+    e = sum(env(np.maximum(t - d, 0), 0.0005, 0.012) * (t >= d) for d in (0, 0.009, 0.018)) + env(t, 0.0005, 0.06) * 0.6
+    return n * e * 0.5
+def pluck(f, d):
+    t = T(d); return (osc_pulse(f, t, 0.5) * 0.5 + osc_tri(f * 2, t) * 0.5) * env(t, 0.002, 0.09)
+def song2(name, bpm, chords, melody, gain=0.8, lead_duty=0.25, arp=False, kick4=True, bell_layer=True, minor=False, swing=0.0):
+    beat = 60 / bpm; e8 = beat / 2; bar = beat * 4; nb = len(melody); n = int(nb * bar * R)
+    lead = np.zeros(n); bass = np.zeros(n); pad = np.zeros(n); dr = np.zeros(n); sparkle = np.zeros(n); arpv = np.zeros(n)
+    def put(buf, o, sgl):
+        o = int(o * R) % n; m = min(len(sgl), n - o); buf[o:o + m] += sgl[:m]
+        if m < len(sgl): buf[:len(sgl) - m] += sgl[m:]   # wrap -> seamless loop
+    for b in range(nb):
+        root, ch = chords[b % len(chords)]; t0 = b * bar; tt = T(bar)
+        for iv in ch:
+            f = NOTE(root + iv + 60)
+            for det in (-0.006, 0.0, 0.006):
+                ph = f * (1 + det) * tt; put(pad, t0, (2 * (ph % 1) - 1) * 0.07 * np.minimum(1, tt / 0.08))
+        for k in range(8):   # octave-pumping bass
+            m = root + 36 + (12 if k % 2 else 0); d = e8 * 0.9; t = T(d)
+            put(bass, t0 + k * e8, (osc_tri(NOTE(m), t) * 0.7 + osc_pulse(NOTE(m), t, 0.5) * 0.15) * env(t, 0.003, 0.11))
+        for k, note, L in parse(melody[b]):
+            d = e8 * L * 0.92; t = T(d); f = NOTE(72 + note)
+            vib = 1 + 0.004 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.15)
+            ph = np.cumsum(f * vib) / R
+            sgl = np.where((ph % 1) < lead_duty, 1.0, -1.0) * env(t, 0.004, max(d * 0.7, 0.08))
+            put(lead, t0 + k * e8 + (swing * e8 if k % 2 else 0), sgl * 0.24)
+            if bell_layer: put(sparkle, t0 + k * e8, bell(f * 2, T(0.5), 0.12) * 0.10)
+        if arp:
+            tones = [root + iv for iv in ch] + [root + ch[0] + 12]
+            for k in range(16):
+                put(arpv, t0 + k * e8 / 2, pluck(NOTE(tones[(k * (1 if (b % 2 == 0) else 3)) % len(tones)] + 72), e8 / 2 * 0.9) * 0.12)
+        for k in range(4):
+            bt = t0 + k * beat
+            if kick4 or k in (0, 2): put(dr, bt, kick() * 1.1)
+            if k in (1, 3): put(dr, bt, clap() * 0.9); put(dr, bt, snare() * 0.4)
+            put(dr, bt + e8, hat(True) * 0.9); put(dr, bt, hat() * 0.6)
+            if b % 4 == 3 and k == 3:
+                for j in range(4): put(dr, bt + j * e8 / 2, snare() * (0.3 + 0.15 * j))
+    # sidechain pump (ducks pad/bass on every beat)
+    tt = np.arange(n) / R; ph = (tt % beat) / beat; duck = 0.35 + 0.65 * np.minimum(1, ph / 0.35)
+    x = lowp(lead, 4200) + lowp(bass, 700) * duck * 1.1 + lowp(pad, 2200) * duck + dr * 0.75 + sparkle + lowp(arpv, 3500)
+    dly = int(beat * 0.75 * R); x += np.roll(lowp(lead, 2500), dly) * 0.22
+    x = np.tanh(x / (np.max(np.abs(x)) or 1) * 1.6)   # glue / loudness
+    x = x / np.max(np.abs(x)) * gain
+    tmp = f'{OUT}/{name}.wav'
+    with wave.open(tmp, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((x * 32000).astype('<i2').tobytes())
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-c:a', 'libvorbis', '-q:a', '3', f'{OUT}/{name}.ogg'], check=True)
+    os.remove(tmp)
+
+C, G, Am, F, Dm, Bb, Em, E = (0, MAJ), (-5, MAJ), (-3, MIN), (-7, MAJ), (-10, MIN), (-2 - 12, MAJ), (-8, MIN), (-8, MAJ)
+meadow = ["4 . 7 . 9 7 4 .", "2 . 2 4 2 . -1 .", "0 . 4 . 9 . 7 4", "5 . 4 . 2 . 0 .",
+          "4 . 7 . 12 11 9 7", "7 . 7 9 7 . 2 .", "9 . 12 . 9 7 4 .", "5 4 2 . 0 - - ."]
+song2('music_meadow', 124, [C, G, Am, F], meadow + meadow[:4] + ["4 . 7 . 12 - 14 12", "11 . 7 . 11 12 14 .", "16 - 14 12 9 . 7 .", "5 4 2 4 0 - - ."], 0.8)
+candy = ["9 . 9 7 9 . 12 .", "7 . 7 4 7 . 0 .", "9 . 9 7 9 . 14 12", "10 . 9 . 7 . 5 .",
+         "9 . 9 7 9 . 12 .", "7 . 7 4 7 . 12 .", "14 . 12 . 10 . 9 .", "7 - 5 . 5 - - ."]
+song2('music_candy', 132, [F, C, Dm, (-2, MAJ)], candy * 2, 0.8, lead_duty=0.5, arp=True, swing=0.12)
+snow = ["9 . 12 . 16 . 14 12", "12 . 9 . 5 . 7 .", "4 . 7 . 12 . 11 9", "11 . 7 . 2 . 4 .",
+        "9 . 12 . 16 . 17 16", "14 . 12 . 9 . 12 .", "11 . 12 . 14 . 16 .", "16 - - . 12 - - ."]
+song2('music_snow', 118, [Am, F, C, G], snow * 2, 0.78, lead_duty=0.125, arp=True)
+boss = ["9 . 9 . 12 9 . 7", "5 . 5 . 9 5 . 4", "7 . 7 . 11 7 . 14", "16 . 15 . 14 . 11 .",
+        "21 . 21 . 19 . 17 16", "17 . 17 . 16 . 12 .", "14 . 14 . 16 . 19 .", "20 - - . 16 . 14 ."]
+song2('music_boss', 150, [Am, F, G, E], boss * 2, 0.85, lead_duty=0.25, arp=True)
+menu = ["4 - 7 . 12 - 11 9", "7 - - . 2 . 4 .", "9 - 12 . 16 - 14 12", "11 - - . 7 . . .",
+        "4 - 7 . 12 - 14 16", "14 - 12 . 9 . 7 .", "5 . 9 . 12 . 14 12", "12 - - . . . . ."]
+song2('music_menu', 104, [C, Am, F, G], menu * 2, 0.7, lead_duty=0.5, kick4=False, swing=0.18)
+# extra v2 SFX
+t = T(0.9); save('chest', mix(len(t), [(0, boom(0.4, 900, 140, 1) * 0.5)] + [(0.18 + k * 0.06, bell(f, T(0.6), 0.25)) for k, f in enumerate((1047, 1319, 1568, 2093, 2637))]), 0.75)
+t = T(0.5); save('combo', mix(len(t), [(k * 0.045, bell(f, T(0.3), 0.1)) for k, f in enumerate((1568, 1976, 2349, 3136))]), 0.6)
+t, s = sweep(500, 1500, 0.3, 1.0); save('unlock', s * env(t, 0.01, 0.2) * 0.5 + mix(len(t), [(0.12, bell(2093, T(0.3), 0.2))]), 0.65)
+x = mix(int(0.5 * R), [(0, kick() * 1.0), (0, bell(523, T(0.4), 0.2)), (0.1, bell(784, T(0.4), 0.2)), (0.2, bell(1047, T(0.4), 0.25))]); save('go', x, 0.75)
+t = T(0.12); save('tap', bell(880, t, 0.03) + 0.5 * bell(1320, t, 0.02), 0.5)
+save('boss_hit', boom(0.25, 2500, 220, 1), 0.55)
 print("audio ok", sorted(os.listdir(OUT)))

@@ -30,6 +30,10 @@ var squad_mm: MultiMesh
 var squad_mat: ShaderMaterial
 var commander: MeshInstance3D
 var hat_mi: MeshInstance3D
+var cmd_mat: ShaderMaterial
+var hat_mat: ShaderMaterial
+var run_blend := 0.0
+var started_view := false
 var slots := PackedVector2Array()
 var unit_pos := PackedVector3Array()
 var unit_scale := PackedFloat32Array()
@@ -61,6 +65,9 @@ var cam_mode := "menu"
 var cam_pos := Vector3(0, 2, -6)
 var cam_look := Vector3(0, 0.5, 0)
 var shake := 0.0
+var fov_kick := 0.0
+var fov_base := 54.0
+var squad_punch := 0.0
 var shot_acc := 0.0
 var time := 0.0
 
@@ -150,8 +157,9 @@ func _build_squad() -> void:
 	var bmi := MultiMeshInstance3D.new()
 	bmi.multimesh = blorb_mm
 	blorb_mat = Assets.mat("mm", Color.WHITE, true)
-	blorb_mat.set_shader_parameter("bob_amount", 0.06)
+	blorb_mat.set_shader_parameter("bob_amount", 0.05)
 	blorb_mat.set_shader_parameter("bob_speed", 7.0)
+	blorb_mat.set_shader_parameter("breathe", 0.07)
 	bmi.material_override = blorb_mat
 	bmi.custom_aabb = AABB(Vector3(-50, -5, -2000), Vector3(100, 20, 2100))
 	add_child(bmi)
@@ -161,9 +169,14 @@ func set_look(col: Color, hat: String, wpn: Dictionary) -> void:
 	weapon = wpn
 	for i in SLOTS:
 		squad_mm.set_instance_color(i, col)
-	commander.material_override = Assets.mat("char", col)
+	if cmd_mat == null:
+		cmd_mat = Assets.mat("char", col, true)
+		hat_mat = Assets.mat("char", col, true)
+	cmd_mat.set_shader_parameter("tint", Vector3(col.r, col.g, col.b))
+	hat_mat.set_shader_parameter("tint", Vector3(col.r, col.g, col.b))
+	commander.material_override = cmd_mat
 	hat_mi.mesh = Assets.mesh("hat_" + hat)
-	hat_mi.material_override = Assets.mat("char", col)
+	hat_mi.material_override = hat_mat
 
 # ======================================================================== build
 func build(level: Dictionary, run_sim: RunSim) -> void:
@@ -492,7 +505,15 @@ func _update_squad(dt: float, troops_now: int) -> void:
 				fx.troop_lost(unit_pos[shown])
 	var yaw := clampf(-squad_vx * 0.035, -0.35, 0.35)
 	var running := sim != null and sim.state == RunSim.RUN
+	var moving := running and started_view
+	run_blend = move_toward(run_blend, 1.0 if moving else 0.0, dt * 4.0)
+	for m in [squad_mat, cmd_mat, hat_mat]:
+		if m:
+			m.set_shader_parameter("run_amount", run_blend)
+			m.set_shader_parameter("breathe", 0.035 * (1.0 - run_blend))
 	var follow := minf(1.0, dt * (9.0 if running else 4.0))
+	squad_punch = maxf(0.0, squad_punch - dt * 3.0)
+	var punch := 1.0 + 0.35 * sin(squad_punch * PI) * squad_punch
 	for i in shown:
 		var s := slots[i]
 		var tgt := Vector3(squad_x + s.x, 0, cz + s.y)
@@ -506,7 +527,7 @@ func _update_squad(dt: float, troops_now: int) -> void:
 			var c1 := 1.70158
 			var c3 := c1 + 1.0
 			disp = 1.0 + c3 * pow(sc - 1.0, 3.0) + c1 * pow(sc - 1.0, 2.0)
-		squad_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * maxf(disp * UNIT_SCALE, 0.01)), unit_pos[i]))
+		squad_mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(1.0, punch, 1.0) * maxf(disp * UNIT_SCALE, 0.01)), unit_pos[i]))
 	squad_mm.visible_instance_count = shown
 	commander.visible = troops_now > 0
 	commander.position = commander.position.lerp(Vector3(squad_x, 0, squad_front - 0.35), follow)
@@ -724,6 +745,12 @@ func _update_shooting(dt: float) -> void:
 func set_cam_mode(m: String) -> void:
 	cam_mode = m
 
+func kick_fov(a: float) -> void:
+	fov_kick = clampf(fov_kick + a, -12.0, 14.0)
+
+func punch_squad(a := 1.0) -> void:
+	squad_punch = maxf(squad_punch, a)
+
 func add_shake(a: float) -> void:
 	shake = minf(1.0, shake + a)
 
@@ -756,7 +783,9 @@ func _update_camera(dt: float) -> void:
 	var k := minf(1.0, dt * (5.0 if cam_mode == "run" else 2.5))
 	cam_pos = cam_pos.lerp(want_pos, k)
 	cam_look = cam_look.lerp(want_look, k)
-	cam.fov = lerpf(cam.fov, fov, k)
+	fov_base = lerpf(fov_base, fov, k)
+	fov_kick = lerpf(fov_kick, 0.0, minf(1.0, dt * 5.0))
+	cam.fov = fov_base + fov_kick
 	shake = maxf(0.0, shake - dt * 1.8)
 	var sh := shake * shake * 0.35
 	var off := Vector3(sin(time * 47.0) * sh, sin(time * 59.0 + 1.0) * sh, 0)

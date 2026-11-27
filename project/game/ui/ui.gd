@@ -30,6 +30,9 @@ var c_hat_label: Label
 var c_lock_label: Label
 var c_swatches: Array = []
 var c_go: Button
+var home_coin_chip: Control
+var res_coin_chip: Control
+var _auto_next: Tween
 
 func _init(m) -> void:
 	main = m
@@ -230,16 +233,16 @@ func show_home() -> void:
 	var sp := Control.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bar.add_child(sp)
 	bar.add_child(K.chip("star", str(Game.total_stars())))
 	var cchip := K.chip("coin", str(Game.coins()))
+	home_coin_chip = cchip
 	bar.add_child(cchip)
-	var gear := K.button("", "WhiteButton", Vector2(80, 76), 30, "gear")
-	gear.pressed.connect(func(): show_settings(true))
-	bar.add_child(gear)
 	# title
 	var tm := MarginContainer.new()
 	tm.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	tm.add_theme_constant_override("margin_top", 130)
+	tm.add_theme_constant_override("margin_top", 120)
+	tm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.add_child(tm)
 	var tv := K.vbox(-14)
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tm.add_child(tv)
 	var words := Game.title().to_upper().split(" ")
 	var line1 := " ".join(words.slice(0, 2)) if words.size() > 2 else Game.title().to_upper()
@@ -248,38 +251,160 @@ func show_home() -> void:
 	var t2 := K.label(line2, 120, Color.WHITE, Color("2b2140"), 30)
 	tv.add_child(t1)
 	if line2 != "": tv.add_child(t2)
-	tv.add_child(K.label("finally, the game from the ads", 32, Color.WHITE, Color("2b2140"), 10))
+	if int(Game.progress().streak) >= 2:
+		tv.add_child(K.label("WIN STREAK x%d  -  coins x%.2f" % [int(Game.progress().streak), Game.streak_mult()], 30, Color("ffe14d"), Color("2b2140"), 10))
 	for t in [t1, t2]:
 		t.pivot_offset = Vector2(360, 60)
 		var tw: Tween = t.create_tween().set_loops()
 		tw.tween_property(t, "rotation", 0.035, 1.2).set_trans(Tween.TRANS_SINE)
 		tw.tween_property(t, "rotation", -0.035, 1.2).set_trans(Tween.TRANS_SINE)
+	# tap anywhere on the scene = play (fewest possible clicks)
+	var next := _next_level()
+	var catcher := Button.new()
+	catcher.flat = true
+	catcher.focus_mode = Control.FOCUS_NONE
+	catcher.set_anchors_preset(Control.PRESET_FULL_RECT)
+	catcher.offset_top = 330; catcher.offset_bottom = -430
+	catcher.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	catcher.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
+	catcher.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+	catcher.pressed.connect(func(): Sfx.play("go"); main.start_level(next))
+	screen.add_child(catcher)
 	# buttons
 	var bm := MarginContainer.new()
 	bm.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	bm.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bm.add_theme_constant_override("margin_bottom", 40)
+	bm.add_theme_constant_override("margin_bottom", 36)
 	screen.add_child(bm)
 	var cc := CenterContainer.new()
 	bm.add_child(cc)
 	var v := K.vbox(16)
-	v.custom_minimum_size = Vector2(560, 0)
+	v.custom_minimum_size = Vector2(600, 0)
 	cc.add_child(v)
-	var next := _next_level()
-	var play := K.button("PLAY  -  LEVEL %d" % next, "", Vector2(0, 130), 52, "play")
-	play.pressed.connect(func(): show_map(next))
+	v.add_child(_unlock_bar())
+	var lv := Levels.get_level(next)
+	var play := K.button("PLAY", "", Vector2(0, 170), 84, "play")
+	play.pressed.connect(func(): Sfx.play("go"); main.start_level(next))
 	v.add_child(play)
+	v.add_child(K.label("Level %d  -  %s" % [next, lv.name], 30, Color.WHITE, Color("2b2140"), 10))
 	var pulse := play.create_tween().set_loops()
-	play.pivot_offset = Vector2(280, 65)
-	pulse.tween_property(play, "scale", Vector2(1.04, 1.04), 0.6).set_trans(Tween.TRANS_SINE)
-	pulse.tween_property(play, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_SINE)
-	var h := K.hbox(16)
-	var up := K.button("UPGRADES", "BlueButton", Vector2(272, 96), 34)
+	play.pivot_offset = Vector2(300, 85)
+	pulse.tween_property(play, "scale", Vector2(1.06, 1.06), 0.5).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(play, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
+	var h := K.hbox(14)
+	var up := K.button("", "BlueButton", Vector2(132, 110), 30, "power")
 	up.pressed.connect(func(): show_upgrades(false))
-	var cm := K.button("COMMANDER", "PinkButton", Vector2(272, 96), 34)
+	var lvls := K.button("", "", Vector2(132, 110), 30, "star")
+	lvls.pressed.connect(func(): show_map(next))
+	var cm := K.button("", "PinkButton", Vector2(132, 110), 30, "crown")
 	cm.pressed.connect(func(): show_create(false))
-	h.add_child(up); h.add_child(cm)
+	var gear := K.button("", "WhiteButton", Vector2(132, 110), 30, "gear")
+	gear.pressed.connect(func(): show_settings(true))
+	for bt in [up, lvls, cm, gear]: h.add_child(bt)
+	if _can_afford_any():
+		_badge(up)
 	v.add_child(h)
+	if Game.daily_available():
+		show_daily.call_deferred()
+
+func _badge(c: Control) -> void:
+	var d := K.label("!", 30, Color.WHITE, Color("b02a3a"), 8)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", K._sb(Color("ff4d5e"), Color("b02a3a"), 3, 20))
+	pc.add_child(d)
+	pc.position = Vector2(92, -10)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(pc)
+	var tw := pc.create_tween().set_loops()
+	tw.tween_property(pc, "position:y", -18.0, 0.35).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(pc, "position:y", -10.0, 0.35).set_trans(Tween.TRANS_SINE)
+
+func _can_afford_any() -> bool:
+	for u in Defs.UPGRADES:
+		var l := Game.upgrade_level(u.id)
+		if l < int(u.max) and Game.coins() >= Defs.upgrade_cost(u, l): return true
+	return false
+
+## "Next unlock" progress bar (stars -> weapon / hat)
+func _unlock_bar() -> Control:
+	var nu := Game.next_unlock()
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", K._sb(Color(1, 1, 1, 0.92), Color("c9c3e6"), 5, 22, 6))
+	var h := K.hbox(10)
+	card.add_child(h)
+	if nu.is_empty():
+		h.add_child(K.label("Everything unlocked - you legend!", 28))
+		return card
+	h.add_child(K.icon_rect(nu.icon, 58))
+	var v := K.vbox(2)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	var l := K.label("Next: %s" % nu.name, 26)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	v.add_child(l)
+	var pb := ProgressBar.new()
+	pb.show_percentage = false
+	pb.custom_minimum_size = Vector2(0, 22)
+	pb.max_value = float(nu.stars)
+	pb.value = 0.0
+	pb.add_theme_stylebox_override("fill", K._sb(Color("ffc21a"), Color("e09a1f"), 3, 11))
+	pb.add_theme_stylebox_override("background", K._sb(Color("e2e6f5"), Color("e2e6f5"), 0, 11))
+	v.add_child(pb)
+	pb.create_tween().tween_property(pb, "value", float(Game.total_stars()), 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	h.add_child(K.icon_rect("star", 40))
+	h.add_child(K.label("%d/%d" % [Game.total_stars(), int(nu.stars)], 28))
+	return card
+
+func show_daily() -> void:
+	if not Game.daily_available() or overlay != null: return
+	var o := _new_overlay(0.5)
+	var v := K.centered_panel(o, 560)
+	v.add_child(K.label("DAILY GIFT!", 64, Color("ffcf3f"), Color("2b2140"), 16))
+	var streak := int(Game.progress().daily_streak)
+	v.add_child(K.label("Come back every day for bigger gifts", 26, Color("6f6790")))
+	var chest := K.icon_rect("coin", 160)
+	v.add_child(chest)
+	chest.pivot_offset = Vector2(80, 80)
+	var tw := chest.create_tween().set_loops()
+	tw.tween_property(chest, "rotation", 0.12, 0.25)
+	tw.tween_property(chest, "rotation", -0.12, 0.25)
+	var b := K.button("CLAIM", "GreenButton", Vector2(0, 120), 54, "coin")
+	v.add_child(b)
+	b.pressed.connect(func():
+		var n := Game.claim_daily()
+		Sfx.play("chest")
+		Game.haptic(60)
+		var from := chest.get_global_rect().get_center()
+		_close_overlay()
+		fly_coins(from, home_coin_chip, mini(18, 6 + n / 40), n)
+		main.world.fx.confetti_rain(Vector3(0, 0, -2), 40))
+	_pop_in(v.get_parent().get_parent())
+
+## Coins fly from a screen point into a coin chip, which counts up and pulses.
+func fly_coins(from: Vector2, chip: Control, count: int, amount: int) -> void:
+	if chip == null or not is_instance_valid(chip): return
+	var lab: Label = chip.find_child("L", true, false)
+	var start_val := int(lab.text) if lab and lab.text.is_valid_int() else Game.coins() - amount
+	var target := chip.get_global_rect().position + Vector2(36, chip.size.y * 0.5)
+	for i in count:
+		var c := K.icon_rect("coin", 54)
+		c.position = from - Vector2(27, 27)
+		root.add_child(c)
+		var mid := from + Vector2(randf_range(-160, 160), randf_range(-160, 40))
+		var tw := c.create_tween()
+		tw.tween_interval(0.035 * i)
+		tw.tween_property(c, "position", mid - Vector2(27, 27), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "position", target - Vector2(27, 27), 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var k := i
+		tw.tween_callback(func():
+			c.queue_free()
+			Sfx.play("coin", 1.0 + 0.04 * k)
+			if is_instance_valid(chip):
+				chip.pivot_offset = chip.size * 0.5
+				chip.scale = Vector2(1.18, 1.18)
+				chip.create_tween().tween_property(chip, "scale", Vector2.ONE, 0.12)
+				if lab: lab.text = str(start_val + int(round(float(amount) * float(k + 1) / float(count))))
+		)
 
 func _next_level() -> int:
 	for i in range(1, Levels.count() + 1):
@@ -606,62 +731,208 @@ func set_hud_coins(n: int) -> void:
 
 # ============================================================ RESULT
 func show_result(won: bool, sim: RunSim, lv: Dictionary, res: Dictionary, coins_won: int) -> void:
-	var o := _new_overlay(0.35)
-	var v := K.centered_panel(o, 620)
-	var title := K.label("VICTORY!" if won else "SQUAD DEFEATED", 70 if won else 56, Color("ffcf3f") if won else Color("ff5d6c"), Color("2b2140"), 18)
+	var o := _new_overlay(0.3)
+	# top coin chip (fly target)
+	var tm := MarginContainer.new()
+	tm.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tm.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	tm.add_theme_constant_override("margin_top", 22); tm.add_theme_constant_override("margin_right", 20)
+	o.add_child(tm)
+	var total := coins_won + int(res.get("bonus", 0))
+	res_coin_chip = K.chip("coin", str(Game.coins() - total - int(res.get("chest", {}).get("coins", 0))))
+	tm.add_child(res_coin_chip)
+	var v := K.centered_panel(o, 640)
+	var near := false
+	if not won:
+		near = (sim.boss.get("active", false) and float(sim.boss.hp) < float(sim.boss.max) * 0.35) or sim.d > sim.length * 0.8
+	var ttl := "VICTORY!" if won else ("SO CLOSE!" if near else "SQUAD DEFEATED")
+	var title := K.label(ttl, 76 if won else 60, Color("ffcf3f") if won else Color("ff5d6c"), Color("2b2140"), 18)
 	v.add_child(title)
+	title.pivot_offset = Vector2(300, 40)
+	title.scale = Vector2(0.3, 0.3)
+	title.create_tween().tween_property(title, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	var stars := sim.stars()
 	var sh := K.hbox(10)
 	var star_nodes := []
 	for k in 3:
-		var s := K.icon_rect("star_empty", 120)
-		sh.add_child(s)
-		star_nodes.append(s)
+		var st := K.icon_rect("star_empty", 120 if k != 1 else 140)
+		sh.add_child(st)
+		star_nodes.append(st)
 	v.add_child(sh)
 	if won:
-		v.add_child(K.label("Survivors: %d" % sim.troops, 40))
+		var sl := K.label("Survivors: %d" % sim.troops, 40)
+		v.add_child(sl)
 		if res.get("new_best", false):
-			v.add_child(K.label("NEW BEST!", 32, Color("3a9a4c")))
+			var nb := K.label("NEW BEST!", 34, Color("3a9a4c"))
+			v.add_child(nb)
+			var tw := nb.create_tween().set_loops()
+			tw.tween_property(nb, "modulate", Color(1.4, 1.4, 1.0), 0.3)
+			tw.tween_property(nb, "modulate", Color.WHITE, 0.3)
+		if stars < 3:
+			var need := int(lv.s2) if stars < 2 else int(lv.s3)
+			v.add_child(K.label("%d more soldiers for the next star!" % maxi(1, need - sim.troops), 26, Color("6f6790")))
 	else:
-		var tip := K.label(str(lv.get("hint", "Try different gates!")), 30, Color("6f6790"))
+		var msg := "The boss was almost down!" if near else str(lv.get("hint", "Try different gates!"))
+		var tip := K.label(msg, 30, Color("6f6790"))
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tip.custom_minimum_size = Vector2(540, 0)
+		tip.custom_minimum_size = Vector2(560, 0)
 		v.add_child(tip)
+	# coins row with count-up + streak multiplier badge
 	var ch := K.hbox(8)
-	ch.add_child(K.icon_rect("coin", 54))
-	var total := coins_won + int(res.get("bonus", 0))
-	ch.add_child(K.label("+%d" % total, 46, Color("e09a1f")))
-	if int(res.get("bonus", 0)) > 0:
-		ch.add_child(K.label("(incl. %d bonus)" % res.bonus, 24, Color("8a7fa8")))
+	var ci := K.icon_rect("coin", 60)
+	ch.add_child(ci)
+	var cl := K.label("+0", 52, Color("e09a1f"))
+	ch.add_child(cl)
+	if float(res.get("mult", 1.0)) > 1.01:
+		var mb := K.label("STREAK x%.2f" % float(res.mult), 26, Color.WHITE, Color("b02a3a"), 8)
+		ch.add_child(mb)
+		mb.pivot_offset = Vector2(80, 16)
+		var tw2 := mb.create_tween().set_loops()
+		tw2.tween_property(mb, "scale", Vector2(1.12, 1.12), 0.3)
+		tw2.tween_property(mb, "scale", Vector2.ONE, 0.3)
 	v.add_child(ch)
+	var ctw := cl.create_tween()
+	ctw.tween_interval(0.3)
+	ctw.tween_method(func(x: float): cl.text = "+%d" % int(x), 0.0, float(total), 0.7)
+	ctw.tween_callback(func(): fly_coins(ci.get_global_rect().get_center(), res_coin_chip, mini(14, 4 + total / 25), total))
+	# chest progress
+	if won:
+		var chest: Dictionary = res.get("chest", {})
+		var cp := K.hbox(8)
+		cp.add_child(K.label("Chest", 26, Color("6f6790")))
+		var prog := Game.CHEST_EVERY if not chest.is_empty() else int(res.get("chest_progress", 0))
+		for k in Game.CHEST_EVERY:
+			var pip := ColorRect.new()
+			pip.custom_minimum_size = Vector2(70, 18)
+			pip.color = Color("ffc21a") if k < prog else Color("e2e6f5")
+			cp.add_child(pip)
+		v.add_child(cp)
+		if not chest.is_empty():
+			var txt := "+%d coins" % int(chest.coins)
+			if chest.get("jackpot", false): txt = "JACKPOT! " + txt
+			if chest.has("upgrade"): txt += "  +  free %s level!" % chest.upgrade
+			var cb := K.label("CHEST: " + txt, 30, Color("8a3fd1"))
+			cb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cb.custom_minimum_size = Vector2(560, 0)
+			cb.modulate.a = 0.0
+			v.add_child(cb)
+			var t3 := cb.create_tween()
+			t3.tween_interval(1.6)
+			t3.tween_callback(func(): Sfx.play("chest"); Game.haptic(60); fly_coins(cb.get_global_rect().get_center(), res_coin_chip, 12, int(chest.coins)))
+			t3.tween_property(cb, "modulate:a", 1.0, 0.2)
+	# one-tap upgrades right here (no menu hopping)
+	var uh := K.hbox(10)
+	for uid in ["squad", "power", "rate"]:
+		uh.add_child(_quick_upgrade(uid))
+	v.add_child(uh)
+	# unlock progress (stars just earned animate in)
+	v.add_child(_unlock_bar())
+	# main action: NEXT auto-advances unless the player touches anything
 	var bh := K.hbox(12)
+	var main_btn: Button
 	if won and lv.id < Levels.count():
-		var nb := K.button("NEXT", "GreenButton", Vector2(0, 100), 44, "play")
-		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nb.pressed.connect(func(): main.start_level(lv.id + 1))
-		v.add_child(nb)
-	elif not won:
-		var ub := K.button("UPGRADE SQUAD", "BlueButton", Vector2(0, 90), 36)
-		ub.pressed.connect(func(): show_upgrades(false))
-		v.add_child(ub)
-	var rb := K.button("RETRY", "" if won else "GreenButton", Vector2(270, 90), 36)
-	rb.pressed.connect(func(): main.start_level(lv.id))
-	var mb := K.button("MAP", "WhiteButton", Vector2(270, 90), 36)
-	mb.pressed.connect(func(): show_map(lv.id))
-	bh.add_child(rb); bh.add_child(mb)
+		main_btn = K.button("NEXT", "GreenButton", Vector2(0, 130), 60, "play")
+		main_btn.pressed.connect(func(): _cancel_auto(); Sfx.play("go"); main.start_level(lv.id + 1))
+	else:
+		main_btn = K.button("RETRY", "GreenButton", Vector2(0, 130), 60, "play")
+		main_btn.pressed.connect(func(): _cancel_auto(); Sfx.play("go"); main.start_level(lv.id))
+	main_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bh.add_child(main_btn)
+	var small := K.vbox(8)
+	if won:
+		var rb := K.button("", "WhiteButton", Vector2(120, 61), 26, "back")
+		rb.tooltip_text = "Retry"
+		rb.pressed.connect(func(): _cancel_auto(); main.start_level(lv.id))
+		small.add_child(rb)
+	var hb := K.button("", "WhiteButton", Vector2(120, 61 if won else 130), 26, "star")
+	hb.pressed.connect(func(): _cancel_auto(); show_home())
+	small.add_child(hb)
+	bh.add_child(small)
 	v.add_child(bh)
+	main_btn.pivot_offset = Vector2(220, 65)
+	var pulse := main_btn.create_tween().set_loops()
+	pulse.tween_property(main_btn, "scale", Vector2(1.05, 1.05), 0.45).set_trans(Tween.TRANS_SINE)
+	pulse.tween_property(main_btn, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_SINE)
 	_pop_in(v.get_parent().get_parent())
+	if won and lv.id < Levels.count():
+		var base_text := main_btn.text
+		_auto_next = create_tween()
+		for sec in [5, 4, 3, 2, 1]:
+			_auto_next.tween_callback(func(): if is_instance_valid(main_btn): main_btn.text = "%s  (%d)" % [base_text, sec])
+			_auto_next.tween_interval(1.0)
+		_auto_next.tween_callback(func(): if is_instance_valid(main_btn) and main.state == "result": main.start_level(lv.id + 1))
 	for k in stars:
 		var tw := create_tween()
-		tw.tween_interval(0.45 + 0.35 * k)
+		tw.tween_interval(0.45 + 0.4 * k)
 		tw.tween_callback(func():
 			if not is_instance_valid(star_nodes[k]): return
 			star_nodes[k].texture = K.icon("star")
-			star_nodes[k].pivot_offset = Vector2(60, 60)
-			star_nodes[k].scale = Vector2(1.6, 1.6)
-			star_nodes[k].create_tween().tween_property(star_nodes[k], "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			Sfx.play("star", 1.0 + 0.12 * k)
+			star_nodes[k].pivot_offset = star_nodes[k].custom_minimum_size * 0.5
+			star_nodes[k].scale = Vector2(2.2, 2.2)
+			star_nodes[k].rotation = -0.6
+			var st2: Tween = star_nodes[k].create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			st2.tween_property(star_nodes[k], "scale", Vector2.ONE, 0.35)
+			st2.tween_property(star_nodes[k], "rotation", 0.0, 0.35)
+			main.world.add_shake(0.15)
+			Sfx.play("star", 1.0 + 0.15 * k)
 			Game.haptic(25))
+
+func _cancel_auto() -> void:
+	if _auto_next and _auto_next.is_valid():
+		_auto_next.kill()
+	_auto_next = null
+
+func _input(e: InputEvent) -> void:
+	# any touch on the result screen stops the NEXT countdown (player wants to look / upgrade)
+	if _auto_next and (e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+		var keep := _auto_next
+		_cancel_auto()
+		if keep: pass
+
+func _quick_upgrade(uid: String) -> Control:
+	var u: Dictionary = {}
+	for x in Defs.UPGRADES:
+		if x.id == uid: u = x
+	var lvl := Game.upgrade_level(uid)
+	var maxed := lvl >= int(u.max)
+	var cost := 0 if maxed else Defs.upgrade_cost(u, lvl)
+	var b := K.button("", "BlueButton" if not maxed and Game.coins() >= cost else "WhiteButton", Vector2(196, 118), 26)
+	var vv := K.vbox(0)
+	vv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vv.set_anchors_preset(Control.PRESET_FULL_RECT)
+	b.add_child(vv)
+	var hh := K.hbox(4)
+	hh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hh.add_child(K.icon_rect(u.icon, 44))
+	hh.add_child(K.label("Lv%d" % lvl, 26, Color.WHITE, Color("2b2140"), 8))
+	vv.add_child(hh)
+	var cl := K.label("MAX" if maxed else "%d" % cost, 28, Color("fff27a"), Color("2b2140"), 8)
+	vv.add_child(cl)
+	b.disabled = maxed
+	b.pressed.connect(func():
+		if Game.buy_upgrade(u):
+			Sfx.play("upgrade")
+			Game.haptic(30)
+			main.world.fx.sparkle_ring(Vector3(main.world.squad_x, 0, main.world.squad_front + 1.0), Color("5fd36a"), 1.4)
+			var nl := Game.upgrade_level(uid)
+			hh.get_child(1).text = "Lv%d" % nl
+			if res_coin_chip and is_instance_valid(res_coin_chip):
+				res_coin_chip.find_child("L", true, false).text = str(Game.coins())
+			if nl >= int(u.max):
+				cl.text = "MAX"; b.disabled = true
+			else:
+				cl.text = "%d" % Defs.upgrade_cost(u, nl)
+			b.pivot_offset = b.size * 0.5
+			b.scale = Vector2(1.2, 1.2)
+			b.create_tween().tween_property(b, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+		else:
+			Sfx.play("gate_bad", 1.4)
+			var tw := b.create_tween()
+			for i in 3:
+				tw.tween_property(b, "position:x", b.position.x + 8, 0.04)
+				tw.tween_property(b, "position:x", b.position.x - 8, 0.04)
+			tw.tween_property(b, "position:x", b.position.x, 0.04))
+	return b
 
 # ============================================================ PAUSE / SETTINGS
 func show_pause() -> void:

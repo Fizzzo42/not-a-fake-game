@@ -18,6 +18,8 @@ var display_troops := 0
 var _menu_world := -1
 var _js_t := 0.0
 var _autotest := false
+var combo := 0
+var hitstop_t := 0.0
 
 func _ready() -> void:
 	world = WorldView.new()
@@ -29,7 +31,11 @@ func _ready() -> void:
 	if Game.has_profile():
 		ui.show_home()
 	else:
-		ui.show_create(true)
+		# zero-click start: random commander (editable later), straight into level 1
+		var nm: String = GameUI.NAMES_A[randi() % GameUI.NAMES_A.size()] + " " + GameUI.NAMES_B[randi() % GameUI.NAMES_B.size()]
+		Game.set_profile(nm, randi() % Defs.SQUAD_COLORS.size(), "helmet")
+		refresh_look()
+		start_level(1)
 	# Automated browser test hook: ?autotest=<level> starts that level with a simple steering bot.
 	if OS.has_feature("web"):
 		var q := str(JavaScriptBridge.eval("location.search", true))
@@ -89,7 +95,8 @@ func start_level(id: int) -> void:
 	tips_shown.clear()
 	state = "run"
 	ui.show_hud(level)
-	Sfx.music("music_run")
+	combo = 0
+	Sfx.music("music_" + str(Defs.WORLDS[int(level.world)].palette))
 	Game.set_fps_mode(true)
 	world.fx.reset_time()
 
@@ -147,9 +154,15 @@ func _start_running() -> void:
 		started = true
 		ui.hide_drag_hint()
 		Sfx.play("whoosh")
+		Sfx.play("go", 1.0, -4.0)
+		world.kick_fov(5.0)
 
 func _process(dt: float) -> void:
 	var real_dt := dt / maxf(Engine.time_scale, 0.01)
+	if hitstop_t > 0.0:
+		hitstop_t -= real_dt
+		if hitstop_t <= 0.0 and slowmo_t <= 0.0:
+			Engine.time_scale = 1.0
 	if slowmo_t > 0.0:
 		slowmo_t -= real_dt
 		if slowmo_t <= 0.0:
@@ -184,6 +197,7 @@ func _process(dt: float) -> void:
 			end_t -= real_dt
 			if end_t < 0.0:
 				_finish()
+	world.started_view = started and state == "run"
 	if sim and state != "menu":
 		display_troops = sim.troops
 		world.update_view(dt, display_troops)
@@ -193,6 +207,11 @@ func _process(dt: float) -> void:
 	else:
 		world.update_view(dt, world.showcase_count)
 	_js_state(real_dt)
+
+func hitstop(t: float) -> void:
+	if slowmo_t > 0.0: return
+	hitstop_t = t
+	Engine.time_scale = 0.06
 
 func _check_tips() -> void:
 	if int(Game.level_info(level.id).stars) >= 2:
@@ -216,16 +235,25 @@ func _handle_events() -> void:
 				var diff: int = e[4] - e[3]
 				var txt := sim.gate_label(g) + "!"
 				world.fx.number(Vector3(sim.x, 2.6, -sim.d - 1.0), txt, col.lightened(0.3), true)
-				if e[5] == 2:
-					Sfx.play("gate_power")
-					world.flash = 1.0
-					world.fx.sparkle_ring(Vector3(sim.x, 0, -sim.d + 1.0), Color("ffb02e"), 1.6)
-				elif diff >= 0:
-					Sfx.play("gate_good")
-					world.flash = 0.8
+				if e[5] == 2 or diff >= 0:
+					combo += 1
+					var pitch := 1.0 + 0.07 * minf(float(combo - 1), 8.0)
+					Sfx.play("gate_power" if e[5] == 2 else "gate_good", pitch)
+					world.flash = 1.0 if e[5] == 2 else 0.8
+					world.kick_fov(4.0 + minf(float(diff) / 15.0, 6.0))
+					world.punch_squad(1.0)
+					world.fx.sparkle_ring(Vector3(sim.x, 0, -sim.d + 1.0), Color("ffb02e") if e[5] == 2 else col.lightened(0.2), 1.2 + minf(float(diff) / 40.0, 1.2))
+					if combo >= 2:
+						world.fx.number(Vector3(sim.x + 1.6, 3.4, -sim.d - 1.5), "COMBO x%d" % combo, Color("ff7ab8"), true)
+						Sfx.play("combo", 0.9 + 0.08 * minf(float(combo), 6.0), -3.0)
+					if diff >= 40:
+						world.add_shake(0.22)
+						hitstop(0.05)
 				else:
+					combo = 0
 					Sfx.play("gate_bad")
-					world.add_shake(0.25)
+					world.add_shake(0.35)
+					world.kick_fov(-4.0)
 				Game.haptic(20)
 			"gate_tick":
 				Sfx.play("gate_tick", 1.0 + randf() * 0.2)
@@ -236,8 +264,14 @@ func _handle_events() -> void:
 				if g.kind == "chonk":
 					var c := world.group_center(e[1])
 					world.fx.explosion(c + Vector3(0, 0.6, 0), 1.0, Color(world.wdef.enemy))
+					world.fx.coins(c + Vector3(0, 0.8, 0), 5)
 					Sfx.play("explode")
-					world.add_shake(0.3)
+					Sfx.play("coin", 1.2)
+					world.add_shake(0.4)
+					hitstop(0.07)
+				else:
+					Sfx.play("pop", 0.8, 2.0)
+					world.add_shake(0.12)
 			"contact":
 				var loss: int = e[2]
 				var c := Vector3(sim.x, 0, -sim.d)
@@ -253,7 +287,9 @@ func _handle_events() -> void:
 				var p := Vector3(b.x, 0.6, -b.d)
 				world.kill_barrel(e[1])
 				world.fx.explosion(p, 0.9, Color("ffb02e") if b.op == "gun" else Color(1.0, 0.55, 0.3))
-				world.fx.coins(p, 6)
+				world.fx.coins(p, 10)
+				hitstop(0.05)
+				world.kick_fov(3.0)
 				Sfx.play("explode")
 				Sfx.play("coin")
 				world.add_shake(0.25)
@@ -296,12 +332,15 @@ func _handle_events() -> void:
 			"boss_dead":
 				world.boss_die()
 				Sfx.play("explode_big")
-				Engine.time_scale = 0.35
-				slowmo_t = 0.9
+				Engine.time_scale = 0.25
+				slowmo_t = 1.3
+				world.kick_fov(-8.0)
+				world.add_shake(0.8)
 				Game.haptic(120)
 			"won":
-				end_t = 1.6
+				end_t = 1.8
 				Sfx.play("win")
+				world.fx.confetti_rain(Vector3(sim.x, 0, -sim.d - 2.0), 90)
 			"lost":
 				end_t = 1.2
 				Sfx.play("lose")

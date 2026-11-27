@@ -32,6 +32,7 @@ func _choice_rows(lv: Dictionary) -> Array:
 	var s := RunSim.new(); s.setup(lv, Defs.base_stats())
 	var out := []
 	for r in s.rows: out.append(r.gates.size())
+	for b in s.barrels: out.append(2)   # barrel-aware: 0 = steer around, 1 = line up and shoot it
 	return out
 
 var trace := false
@@ -49,6 +50,22 @@ func run_policy(lv: Dictionary, st: Dictionary, combo: Array, greedy := false) -
 			var gi: int = combo[ri] if not greedy else _greedy_pick(s, r)
 			gi = mini(gi, r.gates.size() - 1)
 			tx = s.gate_x(r, r.gates[gi])
+			break
+		# barrels: either line up behind (choice 1) to blast it, or keep clear; never crash on purpose
+		var next_row_d := 1e9
+		for r in s.rows:
+			if not r.passed: next_row_d = r.d; break
+		var nr := s.rows.size()
+		for bi in s.barrels.size():
+			var b: Dictionary = s.barrels[bi]
+			if not b.alive: continue
+			var brel: float = b.d - s.d
+			if brel < 0.0 or brel > 22.0: continue
+			var aim := true if greedy else (combo.size() > nr + bi and int(combo[nr + bi]) == 1)
+			if aim and brel > 2.2 and b.d < next_row_d + 1.0:
+				tx = b.x
+			elif brel < 4.0 and absf(tx - b.x) < 1.6:
+				tx = b.x + (1.8 if b.x < 0.0 else -1.8)
 			break
 		# dodge upcoming rollers like a player would
 		for h in s.hazards:

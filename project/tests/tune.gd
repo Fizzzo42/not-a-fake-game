@@ -3,7 +3,8 @@ extends SceneTree
 ## stats (no upgrades) a target share of gate-choice combinations wins (the puzzle stays solvable, wrong
 ## choices lose), then derives 2/3-star thresholds from the best route. Writes game/core/tuning.json.
 
-const TARGET_WIN := [0.45, 0.32, 0.22]   # per world
+const TARGET_WIN := [0.36, 0.26, 0.18]   # per world (v2: harder)
+const ONBOARD_WIN := 0.75                 # levels 1-2 stay nearly fail-proof
 
 func _init() -> void:
 	var S = load("res://tests/solve.gd")
@@ -20,12 +21,13 @@ func _init() -> void:
 		var best_score := 1e9
 		var best_res := {}
 		var k := 0.3
-		while k <= 2.6:
+		while k <= 3.4:
 			var lv: Dictionary = lv0.duplicate(true)
 			lv.k = k
 			var r := _eval(solver, lv)
 			if r.best > 0:
-				var score := absf(r.win - TARGET_WIN[int(lv.world)]) + (0.0 if r.greedy_ok else 0.05)
+				var target: float = ONBOARD_WIN if int(lv0.id) <= 2 else TARGET_WIN[int(lv.world)] - 0.06 * float((int(lv0.id) - 1) % 10) / 9.0
+				var score := absf(r.win - target) + (0.0 if r.greedy_ok else 0.05)
 				if score < best_score:
 					best_score = score; best_k = k; best_res = r
 			k += 0.1

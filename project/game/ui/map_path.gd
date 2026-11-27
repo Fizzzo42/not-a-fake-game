@@ -53,7 +53,7 @@ func _make_node(i: int) -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.disabled = true
 	else:
-		b.pressed.connect(func(): Sfx.play("click"); ui.show_level_popup(id))
+		b.pressed.connect(func(): Sfx.play("go"); ui.main.start_level(id))
 		if int(info.stars) == 0:
 			b.pivot_offset = Vector2(60, 60)
 			var tw := b.create_tween().set_loops()

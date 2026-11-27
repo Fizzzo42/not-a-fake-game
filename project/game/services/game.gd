@@ -5,7 +5,7 @@ extends Node
 signal profile_changed
 signal coins_changed
 
-const SCHEMA := 1
+const SCHEMA := 2
 var backend: SaveBackend
 var data: Dictionary = {}
 var current_level := 1
@@ -26,7 +26,8 @@ func _default() -> Dictionary:
 	return {
 		"schema": SCHEMA,
 		"player": {"id": "", "name": "", "color": 0, "hat": "helmet", "created": 0},
-		"progress": {"coins": 0, "levels": {}, "upgrades": {}, "weapons": ["pea"], "weapon": "pea", "runs": 0, "seen_tips": []},
+		"progress": {"coins": 0, "levels": {}, "upgrades": {}, "weapons": ["pea"], "weapon": "pea", "runs": 0, "seen_tips": [],
+			"streak": 0, "best_streak": 0, "chest": 0, "daily_day": -1, "daily_streak": 0},
 		"settings": {"music": 0.6, "sfx": 0.8, "quality": -1, "battery": false, "haptics": true, "show_fps": false},
 		"sync": {"pending": [], "last_sync": 0, "updated_at": 0},
 	}
@@ -35,7 +36,14 @@ func _migrate(d: Dictionary) -> Dictionary:
 	var def := _default()
 	if d.is_empty():
 		return def
-	# schema upgrades go here: if int(d.get("schema", 0)) < 2: ...
+	# v2: worlds grew from 6 to 10 levels each -> remap saved level ids
+	if int(d.get("schema", 1)) < 2 and d.has("progress") and d.progress is Dictionary and d.progress.get("levels") is Dictionary:
+		var old: Dictionary = d.progress.levels
+		var nl := {}
+		for k in old:
+			var i := int(k)
+			nl[str(i + 4 * int((i - 1) / 6))] = old[k]
+		d.progress.levels = nl
 	for k in def:
 		if not d.has(k) or typeof(d[k]) != typeof(def[k]):
 			d[k] = def[k]
@@ -98,10 +106,30 @@ func add_coins(n: int) -> void:
 	data.progress.coins = coins() + n
 	coins_changed.emit()
 
+## Win streak -> coin multiplier (x1.0 .. x2.0)
+func streak_mult() -> float:
+	return 1.0 + 0.25 * mini(int(data.progress.streak), 4)
+
+const CHEST_EVERY := 3
+
 func record_result(id: int, won: bool, stars: int, survivors: int, coins_won: int) -> Dictionary:
 	var info := level_info(id)
 	var first_clear := won and int(info.stars) == 0
 	var new_stars: int = maxi(0, stars - int(info.stars))
+	var stars_before := total_stars()
+	var mult := 1.0
+	var chest := {}
+	if won:
+		data.progress.streak = int(data.progress.streak) + 1
+		data.progress.best_streak = maxi(int(data.progress.best_streak), int(data.progress.streak))
+		mult = streak_mult()
+		coins_won = int(round(coins_won * mult))
+		data.progress.chest = int(data.progress.chest) + 1
+		if int(data.progress.chest) >= CHEST_EVERY:
+			data.progress.chest = 0
+			chest = _roll_chest(id)
+	else:
+		data.progress.streak = 0
 	var bonus := (25 + id * 5) if first_clear else 0
 	bonus += new_stars * 10
 	if won:
@@ -114,7 +142,58 @@ func record_result(id: int, won: bool, stars: int, survivors: int, coins_won: in
 	while p.size() > 50:
 		p.pop_front()
 	save()
-	return {"first_clear": first_clear, "bonus": bonus, "new_best": won and survivors > int(info.best)}
+	return {"first_clear": first_clear, "bonus": bonus, "new_best": won and survivors > int(info.best), "mult": mult,
+		"streak": int(data.progress.streak), "chest": chest, "chest_progress": int(data.progress.chest),
+		"stars_before": stars_before, "stars_after": total_stars()}
+
+func _roll_chest(id: int) -> Dictionary:
+	var r := randf()
+	var c := {"coins": int(round(randf_range(80, 160) + id * 14))}
+	if r < 0.35:
+		# free upgrade level on the cheapest non-maxed upgrade
+		var best: Dictionary = {}
+		var best_cost := 1 << 30
+		for u in Defs.UPGRADES:
+			var l := upgrade_level(u.id)
+			if l < int(u.max) and Defs.upgrade_cost(u, l) < best_cost:
+				best_cost = Defs.upgrade_cost(u, l); best = u
+		if not best.is_empty():
+			data.progress.upgrades[best.id] = upgrade_level(best.id) + 1
+			c["upgrade"] = best.name
+	elif r < 0.5:
+		c.coins *= 3
+		c["jackpot"] = true
+	add_coins(int(c.coins))
+	return c
+
+## Daily gift: once per calendar day, grows with consecutive days (max 7).
+func _today() -> int:
+	return int(Time.get_unix_time_from_system() / 86400.0)
+
+func daily_available() -> bool:
+	return int(data.progress.daily_day) != _today() and has_profile() and int(data.progress.runs) > 0
+
+func claim_daily() -> int:
+	if not daily_available(): return 0
+	var t := _today()
+	data.progress.daily_streak = (int(data.progress.daily_streak) + 1) if int(data.progress.daily_day) == t - 1 else 1
+	data.progress.daily_day = t
+	var n := 100 + 60 * (mini(int(data.progress.daily_streak), 7) - 1) + 10 * total_stars()
+	add_coins(n)
+	save()
+	return n
+
+## Next thing to unlock with stars (weapon or hat) for the progress bar.
+func next_unlock() -> Dictionary:
+	var ts := total_stars()
+	var best := {}
+	for w in Defs.WEAPONS:
+		if int(w.stars) > ts and (best.is_empty() or int(w.stars) < int(best.stars)):
+			best = {"name": w.name, "stars": int(w.stars), "icon": "w_" + w.id}
+	for h in Defs.HATS:
+		if int(h.stars) > ts and (best.is_empty() or int(h.stars) < int(best.stars)):
+			best = {"name": h.name, "stars": int(h.stars), "icon": "crown"}
+	return best
 
 func upgrade_level(uid: String) -> int:
 	return int(data.progress.upgrades.get(uid, 0))
