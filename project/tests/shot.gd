@@ -46,6 +46,11 @@ func _ready() -> void:
 				t += get_process_delta_time()
 				if mi < marks.size() and main.sim.d >= marks[mi]:
 					_shot("L%02d_run_%d" % [lvl, int(marks[mi])]); mi += 1
+				var ti: Dictionary = main.sim.target_info
+				if ti.get("kind", "") == "group" and float(ti.get("dist", 99)) < 7.0 and not has_meta("combat"):
+					set_meta("combat", 1); await _wait(0.15); _shot("L%02d_combat" % lvl)
+				if ti.get("kind", "") == "gate" and not has_meta("gshot"):
+					set_meta("gshot", 1); await _wait(0.5); _shot("L%02d_gateshoot" % lvl)
 				if main.sim.state == RunSim.BOSS and not has_meta("boss"):
 					set_meta("boss", 1)
 					await _wait(1.6); _shot("L%02d_boss" % lvl)

@@ -3,8 +3,8 @@ extends Node3D
 ## All particles in 2 draw calls (additive + alpha). Spawning writes one multimesh instance into a ring
 ## buffer; the shader animates it. Also a small pool of floating number labels.
 
-const CAP_ADD := 1536
-const CAP_MIX := 768
+const CAP_ADD := 512
+const CAP_MIX := 2048
 const CELL_GLOW := 0
 const CELL_SPARK := 1
 const CELL_RING := 2
@@ -109,7 +109,7 @@ static func rv(s: float) -> Vector3:
 
 # ---------------- effect recipes ----------------
 func muzzle(pos: Vector3, col: Color) -> void:
-	p(true, pos, Vector3.ZERO, col.lerp(Color.WHITE, 0.5), randf_range(0.28, 0.4), 0.07, 0.0, 0.6, 0.0, 0.0, CELL_SPARK)
+	p(false, pos, Vector3.ZERO, col.lerp(Color.WHITE, 0.35), randf_range(0.32, 0.45), 0.07, 0.0, 0.6, 0.0, 0.0, CELL_SPARK)
 
 func shot(from: Vector3, to: Vector3, weapon: Dictionary) -> float:
 	var dir := to - from
@@ -123,30 +123,30 @@ func shot(from: Vector3, to: Vector3, weapon: Dictionary) -> float:
 			p(false, from, dir / dist * spd, Color(1, 1, 1, 0.9), 0.28, dist / spd, 0.0, 1.2, 0.0, 0.0, CELL_BUBBLE)
 		"star":
 			spd = 34.0
-			p(true, from, dir / dist * spd, col, 0.34, dist / spd, 0.0, 1.0, 0.0, 12.0, CELL_SPARK)
+			p(false, from, dir / dist * spd, col, 0.36, dist / spd, 0.0, 1.0, 0.0, 12.0, CELL_SPARK)
 		"confetti":
 			spd = 32.0
 			for k in 2:
 				p(false, from + rv(0.05), dir / dist * spd + rv(0.8), CONFETTI_COLORS[randi() % 6], 0.14, dist / spd, 0.0, 1.0, 0.0, 14.0, CELL_CONFETTI)
 		"rainbow":
 			col = Color.from_hsv(fmod(now * 0.8 + randf() * 0.2, 1.0), 0.6, 1.0)
-			p(true, from, dir / dist * spd, col, 0.24, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 6.0)
+			p(false, from, dir / dist * spd, col, 0.36, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 5.0)
 		_:
-			p(true, from, dir / dist * spd, col, 0.2, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 5.0)
+			p(false, from, dir / dist * spd, col, 0.34, dist / spd, 0.0, 1.0, 0.0, 0.0, CELL_STREAK, 4.5)
 	muzzle(from, col)
 	var t := dist / spd
 	impact(to, col, t)
 	return t
 
 func impact(pos: Vector3, col: Color, delay := 0.0) -> void:
-	p(true, pos, Vector3.ZERO, col.lerp(Color.WHITE, 0.4), 0.45, 0.09, 0.0, 1.4, 0.0, 0.0, CELL_GLOW, 0.0, delay)
+	p(false, pos, Vector3.ZERO, col.lerp(Color.WHITE, 0.3), 0.7, 0.12, 0.0, 1.5, 0.0, 3.0, CELL_SPARK, 0.0, delay)
 	for k in 2:
 		var v := Vector3(randf_range(-3, 3), randf_range(1.5, 4.5), randf_range(-1, 3))
-		p(true, pos, v, col, 0.13, 0.28, 9.0, 0.3, 1.5, 0.0, CELL_GLOW, 0.0, delay)
+		p(false, pos, v, col, 0.14, 0.28, 9.0, 0.3, 1.5, 0.0, CELL_GLOW, 0.0, delay)
 
 func enemy_pop(pos: Vector3, col: Color) -> void:
 	p(false, pos + Vector3(0, 0.25, 0), Vector3(0, 0.6, 0), Color(1, 1, 1, 0.85), 0.55, 0.35, 0.0, 1.8, 2.0, 1.0, CELL_PUFF)
-	p(true, pos + Vector3(0, 0.25, 0), Vector3.ZERO, Color(1, 0.9, 0.6), 0.6, 0.12, 0.0, 1.6, 0.0, 0.0, CELL_SPARK)
+	p(false, pos + Vector3(0, 0.25, 0), Vector3.ZERO, Color(1, 0.85, 0.35), 0.6, 0.12, 0.0, 1.6, 0.0, 0.0, CELL_SPARK)
 	for k in 4:
 		p(false, pos + Vector3(0, 0.3, 0), Vector3(randf_range(-2.5, 2.5), randf_range(2, 5), randf_range(-2.5, 2.5)), col.lerp(Color.WHITE, randf() * 0.3), 0.12, 0.6, 12.0, 0.8, 0.5, randf_range(-12, 12), CELL_CONFETTI)
 
@@ -155,14 +155,15 @@ func troop_lost(pos: Vector3) -> void:
 	p(true, pos + Vector3(0, 0.25, 0), Vector3(0, 1.0, 0), Color(1.0, 0.45, 0.4), 0.3, 0.25, 0.0, 0.4, 0.0, 0.0, CELL_SPARK)
 
 func troop_spawn(pos: Vector3, col: Color) -> void:
-	p(true, pos + Vector3(0, 0.3, 0), Vector3(0, 1.5, 0), col.lerp(Color.WHITE, 0.5), 0.35, 0.3, 0.0, 0.2, 2.0, 3.0, CELL_SPARK)
+	p(false, pos + Vector3(0, 0.3, 0), Vector3(0, 1.5, 0), col.lerp(Color.WHITE, 0.4), 0.35, 0.3, 0.0, 0.2, 2.0, 3.0, CELL_SPARK)
 
 func explosion(pos: Vector3, scale := 1.0, col := Color(1.0, 0.6, 0.2)) -> void:
 	p(true, pos, Vector3.ZERO, Color(1, 0.95, 0.8), 2.4 * scale, 0.16, 0.0, 1.6, 0.0, 0.0, CELL_GLOW)
-	p(true, pos + Vector3(0, 0.05, 0), Vector3.ZERO, col, 0.6 * scale, 0.4, 0.0, 6.0, 0.0, 0.0, CELL_RING)
+	p(false, pos, Vector3.ZERO, Color(1.0, 0.75, 0.25, 0.95), 1.6 * scale, 0.22, 0.0, 1.8, 0.0, 2.0, CELL_SPARK)
+	p(false, pos + Vector3(0, 0.05, 0), Vector3.ZERO, col, 0.6 * scale, 0.4, 0.0, 6.0, 0.0, 0.0, CELL_RING)
 	for k in int(14 * scale):
 		var v := Vector3(randf_range(-1, 1), randf_range(0.2, 1.3), randf_range(-1, 1)).normalized() * randf_range(4, 9) * sqrt(scale)
-		p(true, pos, v, col.lerp(Color(1, 0.9, 0.3), randf()), 0.22 * sqrt(scale), randf_range(0.35, 0.6), 10.0, 0.2, 2.5, 0.0, CELL_GLOW)
+		p(false, pos, v, col.lerp(Color(1, 0.85, 0.2), randf()), 0.26 * sqrt(scale), randf_range(0.35, 0.6), 10.0, 0.2, 2.5, 0.0, CELL_GLOW)
 	for k in int(7 * scale):
 		var v := Vector3(randf_range(-1.6, 1.6), randf_range(1.0, 2.6), randf_range(-1.6, 1.6)) * sqrt(scale)
 		p(false, pos + rv(0.3 * scale), v, Color(0.97, 0.95, 1.0, 0.9).lerp(Color(0.6, 0.6, 0.7, 0.9), randf() * 0.5), randf_range(0.7, 1.1) * scale, randf_range(0.6, 1.0), -0.8, 2.0, 3.0, randf_range(-2, 2), CELL_PUFF)
@@ -172,8 +173,8 @@ func explosion(pos: Vector3, scale := 1.0, col := Color(1.0, 0.6, 0.2)) -> void:
 func gate_burst(center: Vector3, w: float, col: Color) -> void:
 	for k in 26:
 		var o := Vector3(randf_range(-w * 0.45, w * 0.45), randf_range(0.2, 1.7), 0)
-		p(true, center + o, Vector3(o.x * 1.5, randf_range(-0.5, 2.5), randf_range(1.0, 4.0)), col.lerp(Color.WHITE, randf() * 0.5), randf_range(0.15, 0.32), randf_range(0.35, 0.6), 4.0, 0.2, 1.5, randf_range(-6, 6), CELL_SPARK if k % 2 == 0 else CELL_GLOW)
-	p(true, center + Vector3(0, 0.9, 0), Vector3.ZERO, col.lerp(Color.WHITE, 0.4), 1.2, 0.3, 0.0, 3.5, 0.0, 0.0, CELL_RING)
+		p(k % 3 == 0, center + o, Vector3(o.x * 1.5, randf_range(-0.5, 2.5), randf_range(1.0, 4.0)), col.lerp(Color.WHITE, randf() * 0.35), randf_range(0.15, 0.32), randf_range(0.35, 0.6), 4.0, 0.2, 1.5, randf_range(-6, 6), CELL_SPARK if k % 2 == 0 else CELL_GLOW)
+	p(false, center + Vector3(0, 0.9, 0), Vector3.ZERO, col.lerp(Color.WHITE, 0.2), 1.2, 0.35, 0.0, 3.5, 0.0, 0.0, CELL_RING)
 
 func coins(pos: Vector3, n: int) -> void:
 	for k in n:
@@ -188,7 +189,7 @@ func sparkle_ring(pos: Vector3, col: Color, r := 1.0) -> void:
 	for k in 14:
 		var a := TAU * k / 14.0
 		var o := Vector3(cos(a), 0, sin(a)) * r
-		p(true, pos + o + Vector3(0, 0.2, 0), o * 1.2 + Vector3(0, 2.5, 0), col.lerp(Color.WHITE, 0.4), 0.25, 0.5, 3.0, 0.2, 1.0, 4.0, CELL_SPARK)
+		p(false, pos + o + Vector3(0, 0.2, 0), o * 1.2 + Vector3(0, 2.5, 0), col.lerp(Color.WHITE, 0.25), 0.28, 0.5, 3.0, 0.2, 1.0, 4.0, CELL_SPARK)
 
 func number(pos: Vector3, text: String, col: Color, big := false) -> void:
 	var l := labels[_li]

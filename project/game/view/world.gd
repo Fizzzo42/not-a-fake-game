@@ -431,7 +431,7 @@ func _make_group_visual(gi: int) -> void:
 	lab.outline_render_priority = 5
 	level_root.add_child(lab)
 	group_labels[gi] = lab
-	group_shown[gi] = g.n
+	group_shown[gi] = mini(g.n, 60)
 	if g.kind == "chonk":
 		var arr := []
 		for k in mini(g.n, 6):

@@ -15,9 +15,9 @@ const UPGRADES := [
 ]
 
 const WEAPONS := [
-	{"id": "pea", "name": "Pea Popper", "mult": 1.0, "stars": 0, "cost": 0, "color": Color("fff07a"), "fx": "streak", "desc": "Trusty toy blaster."},
-	{"id": "bubble", "name": "Bubble Blaster", "mult": 1.25, "stars": 5, "cost": 300, "color": Color("8fe9ff"), "fx": "bubble", "desc": "Soapy, bouncy, surprisingly strong."},
-	{"id": "star", "name": "Star Shooter", "mult": 1.55, "stars": 14, "cost": 900, "color": Color("ffd23c"), "fx": "star", "desc": "Fires spinning lucky stars."},
+	{"id": "pea", "name": "Pea Popper", "mult": 1.0, "stars": 0, "cost": 0, "color": Color("ffae1a"), "fx": "streak", "desc": "Trusty toy blaster."},
+	{"id": "bubble", "name": "Bubble Blaster", "mult": 1.25, "stars": 5, "cost": 300, "color": Color("5cd8ff"), "fx": "bubble", "desc": "Soapy, bouncy, surprisingly strong."},
+	{"id": "star", "name": "Star Shooter", "mult": 1.55, "stars": 14, "cost": 900, "color": Color("ffc21a"), "fx": "star", "desc": "Fires spinning lucky stars."},
 	{"id": "confetti", "name": "Confetti Cannon", "mult": 1.9, "stars": 26, "cost": 2000, "color": Color("ff7ab8"), "fx": "confetti", "desc": "Every shot is a party."},
 	{"id": "rainbow", "name": "Rainbow Zapper", "mult": 2.4, "stars": 40, "cost": 4000, "color": Color("ffffff"), "fx": "rainbow", "desc": "The legendary rainbow beam."},
 ]
