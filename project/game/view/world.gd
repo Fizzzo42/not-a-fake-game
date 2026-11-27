@@ -624,8 +624,11 @@ func _update_enemies(dt: float) -> void:
 					var hop := absf(sin(time * (7.0 if g.active else 2.5) + k)) * (0.18 if g.active else 0.04)
 					m.position = Vector3(g.x + o.x, hop, -(g.d + 0.6) + o.y)
 					m.material_override.set_shader_parameter("flash", 0.6 if g.hit_t > 0.0 else 0.0)
-					if g.hit_t > 0.0:
-						m.scale = m.scale.lerp(Vector3(1.15, 0.85, 1.15) * m.get_meta("base_s", m.scale.y), 0.5) if m.has_meta("base_s") else m.scale
+					# brute hit reaction: squash + recoil while flashing, jelly back otherwise
+					var hit_k: float = clampf(g.hit_t / 0.12, 0.0, 1.0)
+					var wob := sin(time * 40.0 + k) * 0.06 * hit_k
+					m.scale = Vector3(1.0 + 0.18 * hit_k + wob, 1.0 - 0.2 * hit_k - wob, 1.0 + 0.18 * hit_k + wob)
+					m.position.z -= 0.12 * hit_k
 			g.hit_t = maxf(0.0, g.hit_t - dt)
 			if vis:
 				lab.text = str(int(ceil(g.hp)))

@@ -180,12 +180,28 @@ sphere((0.5, -0.82, 0.62), 0.09, 'wood', scl=(1, 0.6, 1.4), seg=8, rings=5)   # 
 star((-0.5, -0.86, 0.66), 0.09, 0.04, 0.03, 'gold', rot=(90, 0, 0))
 export('boss')
 
-# --- Number barrel ---
+# --- Number barrel --- (cute grumpy barrel with staves, riveted bands and a face)
 reset()
 disc((0, 0, 0.004), 0.38, 'shadow', seg=18)
-lathe([(0.0, 0.0), (0.3, 0.0), (0.335, 0.12), (0.36, 0.45), (0.335, 0.78), (0.3, 0.9), (0.0, 0.9)], 'tint_mid', seg=20)
-for z, R in ((0.18, 0.343), (0.72, 0.343)):
-    torus((0, 0, z), R, 0.024, 'metal_dark', seg=22, rseg=6)
-disc((0, 0, 0.902), 0.28, 'tint_dark', seg=20)
-star((0, -0.352, 0.45), 0.14, 0.06, 0.04, 'white', rot=(90, 0, 0))
+lathe([(0.0, 0.0), (0.3, 0.0), (0.335, 0.12), (0.36, 0.45), (0.335, 0.78), (0.3, 0.9), (0.0, 0.9)], 'tint_mid', seg=24)
+import math as _mm
+for k in range(12):   # stave grooves
+    a = k * 2 * _mm.pi / 12
+    box((0.352 * _mm.cos(a), 0.352 * _mm.sin(a), 0.45), (0.012, 0.012, 0.72), 'tint_dark', rot=(0, 0, _mm.degrees(a)))
+for z, R in ((0.14, 0.338), (0.76, 0.338)):
+    torus((0, 0, z), R, 0.03, 'metal_dark', seg=24, rseg=6)
+    for k in range(8):
+        a = k * 2 * _mm.pi / 8 + 0.2
+        sphere(((R + 0.025) * _mm.cos(a), (R + 0.025) * _mm.sin(a), z), 0.018, 'metal', seg=6, rings=4)
+disc((0, 0, 0.902), 0.29, 'tint_dark', seg=22)
+cyl((0, 0, 0.92), 0.05, 0.05, 0.04, 'metal', seg=10)   # bung
+for s in (-1, 1):   # face
+    sphere((s * 0.1, -0.33, 0.5), 0.055, 'white', scl=(1, 0.45, 1.15), seg=12, rings=8)
+    sphere((s * 0.095, -0.355, 0.49), 0.03, 'eye', scl=(1, 0.5, 1.1), seg=10, rings=6)
+    sphere((s * 0.1 + 0.012, -0.37, 0.505), 0.01, 'white', seg=6, rings=4)
+    box((s * 0.1, -0.345, 0.585), (0.09, 0.02, 0.022), 'black', rot=(0, s * 18, 0), bevel=0.008, segs=1)
+    sphere((s * 0.18, -0.3, 0.42), 0.035, 'blush', scl=(1.2, 0.4, 0.7), seg=8, rings=5)
+sphere((0, -0.35, 0.38), 0.03, 'mouth', scl=(1.5, 0.45, 0.6), seg=10, rings=6)
+cyl((0.02, -0.365, 0.36), 0.009, 0.001, 0.02, 'fang', rot=(180, 0, 0), seg=6)
+star((0, -0.2, 1.0), 0.08, 0.035, 0.03, 'yellow', rot=(90, 0, 0))   # sparkle on the lid
 export('barrel')
