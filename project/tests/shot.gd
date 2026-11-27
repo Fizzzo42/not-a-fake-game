@@ -31,6 +31,8 @@ func _ready() -> void:
 			c.focus = Vector2(6.5, -5.5); await _wait(1.5); _shot("hub_right")
 			c.dragging = true; c.focus = Vector2(-13.0, -1.0); await _wait(0.3); _shot("hub_rubber")
 			c.dragging = false; await _wait(0.7); _shot("hub_springback")
+			c.tap_building("gym"); await _wait(0.12); _shot("hub_tap_squash"); await _wait(1.0); _shot("hub_gym_screen")
+			main.ui.show_map(5); await _wait(1.2); _shot("hub_map_screen")
 		"closeup":
 			main.ui.show_home(); await _wait(2.0)
 			main.ui._clear()

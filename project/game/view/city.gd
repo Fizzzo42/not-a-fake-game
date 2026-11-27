@@ -160,15 +160,24 @@ func _label(text: String, size: int, col: Color, outline: Color) -> Label3D:
 	l.outline_render_priority = 4
 	return l
 
+func set_labels(on: bool) -> void:
+	for key in buildings:
+		var b: Dictionary = buildings[key]
+		b.label.visible = on
+		b.sub.visible = on
+		if not on: b.badge.visible = false
+
 func set_info(key: String, sub_text: String, badge: bool) -> void:
 	if not buildings.has(key): return
 	buildings[key].sub.text = sub_text
+	buildings[key].label.visible = true
+	buildings[key].sub.visible = true
 	buildings[key].badge.visible = badge
 
 # ------------------------------------------------------------------ camera
 func cam_offset() -> Vector3:
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0
-	return Vector3(0, 19.0, 15.5) if portrait else Vector3(0, 13.0, 11.5)
+	return Vector3(0, 19.0, 15.5) if portrait else Vector3(0, 17.0, 13.5)
 
 func cam_fov() -> float:
 	var portrait := get_viewport().get_visible_rect().size.aspect() < 1.0

@@ -29,7 +29,7 @@ func max_scroll() -> float:
 	return maxf(0.0, content.get_combined_minimum_size().y - size.y)
 
 func scroll_to(y: float) -> void:
-	scroll = clampf(y, 0.0, max_scroll())
+	scroll = maxf(0.0, y)   # clamped later by the spring once the content has been laid out
 	vel = 0.0
 
 func shown() -> float:

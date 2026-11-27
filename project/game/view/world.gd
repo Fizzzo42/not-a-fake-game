@@ -837,7 +837,7 @@ func _update_camera(dt: float) -> void:
 			fov = 56.0 if portrait else 50.0
 			var db := _frame_dist(fov, portrait, rb, 5.6)
 			cam_dist = lerpf(cam_dist, db, minf(1.0, dt * 2.0))
-			want_look = Vector3(sx * 0.3, 0.8, squad_front - 6.5)
+			want_look = Vector3(sx * 0.3, 0.8, squad_front - (6.5 if portrait else 3.2 - rb * 0.6))
 			want_pos = want_look + Vector3(sx * 0.1, 0.62, 0.78).normalized() * (cam_dist + 4.0)
 		_:
 			# zoomed-out chase cam that frames the full lane width AND the whole squad (any size, any aspect)
@@ -845,8 +845,8 @@ func _update_camera(dt: float) -> void:
 			fov = 56.0 if portrait else 48.0
 			var dd := _frame_dist(fov, portrait, r, RunSim.HALF_TRACK + 0.9)
 			cam_dist = lerpf(cam_dist, dd, minf(1.0, dt * 2.0))
-			want_look = Vector3(sx * 0.5, 0.0, squad_front - 4.2 + r * 0.2)
-			want_pos = want_look + Vector3(sx * 0.04, 0.70, 0.72).normalized() * cam_dist
+			want_look = Vector3(sx * 0.5, 0.0, squad_front - (4.2 - r * 0.2 if portrait else 3.4 - r * 0.45))
+			want_pos = want_look + (Vector3(sx * 0.04, 0.70, 0.72) if portrait else Vector3(sx * 0.04, 0.74, 0.67)).normalized() * cam_dist * (1.0 if portrait else 1.2)
 	var k := minf(1.0, dt * (5.0 if cam_mode == "run" else 2.5))
 	cam_pos = cam_pos.lerp(want_pos, k)
 	cam_look = cam_look.lerp(want_look, k)

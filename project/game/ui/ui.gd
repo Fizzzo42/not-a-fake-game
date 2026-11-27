@@ -49,6 +49,8 @@ func _ready() -> void:
 
 func _clear() -> void:
 	home_active = false
+	if main and main.world and main.world.city:
+		main.world.city.set_labels(false)
 	if screen: screen.queue_free()
 	if overlay: overlay.queue_free()
 	overlay = null
