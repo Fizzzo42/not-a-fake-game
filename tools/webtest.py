@@ -15,7 +15,7 @@ async def main():
     async with async_playwright() as p:
         # ANGLE on Mesa GL (via the Xvfb display); SwiftShader mis-renders moving instanced meshes, real GPUs are fine.
         b = await p.chromium.launch(executable_path="/opt/google/chrome/chrome", headless=False, args=["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"])
-        # 1) phone-sized, fresh profile -> creation screen -> tap LET'S GO -> home
+        # 1) phone-sized, fresh profile -> auto profile -> straight into L1 -> drag starts
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, has_touch=False)
         pg = await ctx.new_page()
         logs = []
@@ -29,12 +29,14 @@ async def main():
             await pg.wait_for_timeout(500)
         ok("engine boots + state probe", s is not None, s)
         await pg.wait_for_timeout(2500)
-        await pg.screenshot(path=f"{OUT}/web_{PFX}_create.png")
-        ok("fresh player sees creation (no profile)", s and not s["profile"], s)
-        await pg.mouse.click(195, 780); await pg.wait_for_timeout(1500)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_first.png")
+        ok("fresh player gets auto profile", s and s["profile"], s)
+        ok("fresh player lands straight in level 1", s and s["state"] == "run", s)
+        await pg.mouse.move(195, 600); await pg.mouse.down(); await pg.mouse.move(250, 600, steps=5)
+        await pg.wait_for_timeout(1500); await pg.mouse.up()
         s = await st(pg)
-        ok("LET'S GO creates profile", s and s["profile"], s)
-        await pg.screenshot(path=f"{OUT}/web_{PFX}_home.png")
+        ok("hold & drag starts the run", s and s.get("started"), s)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_firstrun.png")
         title = await pg.title()
         ok("page title", title == "Not A Fake Game", title)
         await ctx.close()

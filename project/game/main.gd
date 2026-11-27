@@ -204,6 +204,8 @@ func _process(dt: float) -> void:
 		ui.update_hud(dt, sim)
 		if sim.boss.get("active", false):
 			ui.boss_bar(sim.boss.alive, maxf(0.0, sim.boss.hp / sim.boss.max))
+			if sim.boss.alive and sim.boss.get("hit_t", 0.0) > 0.0:
+				Sfx.play("boss_hit", randf_range(0.9, 1.1))
 	else:
 		world.update_view(dt, world.showcase_count)
 	_js_state(real_dt)

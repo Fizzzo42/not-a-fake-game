@@ -14,6 +14,7 @@ var music_a: AudioStreamPlayer
 var music_b: AudioStreamPlayer
 var current_music := ""
 var _pi := 0
+var _mtw: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -72,7 +73,13 @@ func music(name: String) -> void:
 	music_a.stream = st
 	music_a.volume_db = -30.0
 	music_a.play()
+	if _mtw and _mtw.is_valid():
+		_mtw.kill()
 	var tw := create_tween().set_parallel(true)
+	_mtw = tw
 	tw.tween_property(music_a, "volume_db", 0.0, 0.8)
 	tw.tween_property(music_b, "volume_db", -40.0, 0.8)
-	tw.chain().tween_callback(music_b.stop)
+	var fading := music_b
+	tw.chain().tween_callback(func() -> void:
+		if fading != music_a:
+			fading.stop())
