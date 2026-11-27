@@ -17,6 +17,7 @@ var tips_shown := {}
 var display_troops := 0
 var _menu_world := -1
 var _js_t := 0.0
+var _autotest := false
 
 func _ready() -> void:
 	world = WorldView.new()
@@ -29,6 +30,17 @@ func _ready() -> void:
 		ui.show_home()
 	else:
 		ui.show_create(true)
+	# Automated browser test hook: ?autotest=<level> starts that level with a simple steering bot.
+	if OS.has_feature("web"):
+		var q := str(JavaScriptBridge.eval("location.search", true))
+		if q.contains("autotest="):
+			var lv := int(q.get_slice("autotest=", 1).get_slice("&", 0))
+			if not Game.has_profile():
+				Game.set_profile("Test Pilot", 2, "cap")
+				refresh_look()
+			_autotest = true
+			start_level(clampi(lv, 1, Levels.count()))
+			_start_running()
 
 # ---------------- menus
 func refresh_look() -> void:
@@ -149,10 +161,24 @@ func _process(dt: float) -> void:
 		if key_dir != 0.0:
 			_start_running()
 			sim.target_x = clampf(sim.target_x + key_dir * 9.0 * dt, -RunSim.HALF_TRACK, RunSim.HALF_TRACK)
+		if _autotest:
+			for r in sim.rows:
+				if r.passed: continue
+				var best := -1e9
+				for g in r.gates:
+					var v := float(sim.gate_result(g, sim.troops)) if g.op != "gun" else sim.troops * 1.3
+					if v > best:
+						best = v
+						sim.target_x = sim.gate_x(r, g)
+				break
 		if started:
-			var step := minf(dt, 0.05)
-			sim.tick(step)
-			_handle_events()
+			# fixed-size substeps so slow devices keep correct game speed (capped to avoid spiral)
+			var left := minf(dt, 0.4 if _autotest else 0.15)
+			while left > 0.0001 and state == "run":
+				var step := minf(left, 0.05)
+				left -= step
+				sim.tick(step)
+				_handle_events()
 			_check_tips()
 		if end_t >= 0.0:
 			end_t -= real_dt
@@ -305,5 +331,6 @@ func _js_state(dt: float) -> void:
 	var s := {"state": state, "started": started, "fps": Engine.get_frames_per_second(),
 		"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"troops": sim.troops if sim else 0, "d": sim.d if sim else 0.0, "sim": sim.state if sim else -1,
-		"profile": Game.has_profile(), "vs": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y]}
+		"profile": Game.has_profile(), "vs": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
+		"shown": world.shown, "u0": str(world.unit_pos[0]) if world.shown > 0 else "", "sc0": world.unit_scale[0], "vx": str(world.squad_vx), "cpos": str(world.commander.global_transform), "cvis": world.commander.is_visible_in_tree()}
 	JavaScriptBridge.eval("window.__nafg = %s;" % JSON.stringify(s), true)

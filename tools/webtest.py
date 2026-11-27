@@ -1,0 +1,68 @@
+# /// script
+# dependencies = ["playwright==1.55.0"]
+# ///
+# usage: uv run tools/webtest.py URL PREFIX  -> screenshots-share/web_PREFIX_*.png, PASS/FAIL lines
+import asyncio, sys, json
+from playwright.async_api import async_playwright
+URL = sys.argv[1].rstrip('/'); PFX = sys.argv[2]; OUT = "/workspace/not-a-fake-game/screenshots-share"
+res = []
+def ok(n, c, info=""):
+    res.append(c); print(("PASS " if c else "FAIL ") + n, info, flush=True)
+async def st(pg):
+    s = await pg.evaluate("window.__nafg ? JSON.stringify(window.__nafg) : null")
+    return json.loads(s) if s else None
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path="/opt/google/chrome/chrome", headless=True, args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"])
+        # 1) phone-sized, fresh profile -> creation screen -> tap LET'S GO -> home
+        ctx = await b.new_context(viewport={"width": 390, "height": 844}, has_touch=False)
+        pg = await ctx.new_page()
+        logs = []
+        pg.on("console", lambda m: logs.append(m.text))
+        r = await pg.goto(URL + "/", wait_until="load")
+        ok("index loads", r.status == 200, r.status)
+        s = None
+        for _ in range(240):
+            s = await st(pg)
+            if s: break
+            await pg.wait_for_timeout(500)
+        ok("engine boots + state probe", s is not None, s)
+        await pg.wait_for_timeout(2500)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_create.png")
+        ok("fresh player sees creation (no profile)", s and not s["profile"], s)
+        await pg.mouse.click(195, 780); await pg.wait_for_timeout(1500)
+        s = await st(pg)
+        ok("LET'S GO creates profile", s and s["profile"], s)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_home.png")
+        title = await pg.title()
+        ok("page title", title == "Not A Fake Game", title)
+        await ctx.close()
+        # 2) autotest run of level 1 (bot steering) -> must start running and finish
+        ctx = await b.new_context(viewport={"width": 390, "height": 844})
+        pg = await ctx.new_page()
+        pg.on("console", lambda m: logs.append(m.text))
+        await pg.goto(URL + "/?autotest=1", wait_until="load")
+        s = None
+        for _ in range(240):
+            s = await st(pg)
+            if s and s["state"] == "run": break
+            await pg.wait_for_timeout(500)
+        ok("autotest level starts", s and s["state"] == "run", s)
+        shots = 0; maxd = 0; fps = []; draws = []
+        for i in range(150):
+            await pg.wait_for_timeout(500)
+            s = await st(pg)
+            if not s: continue
+            maxd = max(maxd, s["d"]); fps.append(s["fps"]); draws.append(s["draws"])
+            if i in (8, 16, 30) or (s["sim"] == 1 and shots < 4):
+                await pg.screenshot(path=f"{OUT}/web_{PFX}_run{i}.png"); shots += 1
+            if s["state"] == "result": break
+        ok("squad runs forward", maxd > 50, f"max d={maxd:.0f}")
+        ok("level reaches result screen", s and s["state"] == "result", s)
+        await pg.screenshot(path=f"{OUT}/web_{PFX}_result.png")
+        print("fps samples (software GL, not representative):", fps[-6:], "draw calls:", draws[-6:])
+        errs = [l for l in logs if "ERROR" in l or "error" in l.lower()]
+        ok("no script errors in console", not errs, errs[:5])
+        await b.close()
+    print("ALL PASS" if all(res) else "SOME FAILED")
+asyncio.run(main())
