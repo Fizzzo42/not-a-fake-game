@@ -332,5 +332,5 @@ func _js_state(dt: float) -> void:
 		"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"troops": sim.troops if sim else 0, "d": sim.d if sim else 0.0, "sim": sim.state if sim else -1,
 		"profile": Game.has_profile(), "vs": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
-		"shown": world.shown, "u0": str(world.unit_pos[0]) if world.shown > 0 else "", "sc0": world.unit_scale[0], "vx": str(world.squad_vx), "cpos": str(world.commander.global_transform), "cvis": world.commander.is_visible_in_tree()}
+		"shown": world.shown}
 	JavaScriptBridge.eval("window.__nafg = %s;" % JSON.stringify(s), true)

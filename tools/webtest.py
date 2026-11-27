@@ -13,7 +13,8 @@ async def st(pg):
     return json.loads(s) if s else None
 async def main():
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path="/opt/google/chrome/chrome", headless=True, args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"])
+        # ANGLE on Mesa GL (via the Xvfb display); SwiftShader mis-renders moving instanced meshes, real GPUs are fine.
+        b = await p.chromium.launch(executable_path="/opt/google/chrome/chrome", headless=False, args=["--use-gl=angle", "--use-angle=gl", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"])
         # 1) phone-sized, fresh profile -> creation screen -> tap LET'S GO -> home
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, has_touch=False)
         pg = await ctx.new_page()
