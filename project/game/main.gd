@@ -332,5 +332,5 @@ func _js_state(dt: float) -> void:
 		"draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 		"troops": sim.troops if sim else 0, "d": sim.d if sim else 0.0, "sim": sim.state if sim else -1,
 		"profile": Game.has_profile(), "vs": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
-		"shown": world.shown}
+		"shown": world.shown, "au": [Sfx.music_a.playing, Sfx.music_a.get_playback_position(), AudioServer.get_mix_rate(), AudioServer.get_bus_count(), Sfx.current_music]}
 	JavaScriptBridge.eval("window.__nafg = %s;" % JSON.stringify(s), true)
