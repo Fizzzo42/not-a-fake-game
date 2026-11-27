@@ -1,0 +1,14 @@
+project/.godot/
+build/
+deploy/public/
+deploy/b64/
+deploy/*.jwt
+deploy/r3.json
+deploy/deploy.js
+deploy/step1.js
+deploy/manifest.json
+deploy/files.json
+deploy/types.json
+*.tmp
+addons/gdai-mcp-plugin-godot/
+project/addons/gdai-mcp-plugin-godot/
