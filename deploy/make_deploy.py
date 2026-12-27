@@ -1,7 +1,7 @@
 # Builds manifest (hash = sha256(base64+ext)[:32], salted per deploy so content types are re-uploaded), b64 payloads, step1.js
 import hashlib,base64,os,json,sys
 SALT=sys.argv[1] if len(sys.argv)>1 else ''
-root='/workspace/not-a-fake-game/deploy/public'; NAME=open('worker_name.txt').read().strip(); man={}; files={}; types={}
+root='public'; NAME=open('worker_name.txt').read().strip(); man={}; files={}; types={}
 MIME={'html':'text/html','js':'application/javascript','png':'image/png','pck':'application/octet-stream','br':'application/octet-stream','gz':'application/octet-stream','svg':'image/svg+xml','ogg':'audio/ogg','wav':'audio/wav','json':'application/json'}
 os.makedirs('b64',exist_ok=True)
 for f in sorted(os.path.relpath(os.path.join(dp,n),root) for dp,_,ns in os.walk(root) for n in ns):

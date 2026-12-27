@@ -13,3 +13,23 @@ deploy/types.json
 addons/gdai-mcp-plugin-godot/
 project/addons/gdai-mcp-plugin-godot/
 screenshots-share/audit/
+
+# secrets, temp and local files
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*SECRET*.txt
+.deploy/
+deploy/tmp/
+deploy/session.json
+test/zz_*.ts
+uploads/*.dem
+*.dem
+addons/gdai-mcp-plugin*
+**/gdai-mcp-plugin*
+*.pem
+.wrangler/
+__pycache__/
+*.log
