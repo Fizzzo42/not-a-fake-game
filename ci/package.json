@@ -1,0 +1,17 @@
+{
+  "name": "not-a-fake-game-ci",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "check": "cd .. && node ci/godot-tests.mjs --check",
+    "test:unit": "cd .. && node --test ci/*.test.mjs",
+    "test:godot": "cd .. && node ci/godot-tests.mjs",
+    "build": "cd .. && bash export-web.sh && test -s build/web/index.pck",
+    "test:e2e": "cd .. && node ci/e2e.mjs",
+    "test": "npm run test:unit && npm run test:godot && npm run build && npm run test:e2e"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1"
+  }
+}

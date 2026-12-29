@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/godot-cache
+          key: godot-4.7.2-web
+      - name: Install Godot
+        run: |
+          python3 ci/install_godot.py ~/godot-cache --web
+          echo "$HOME/godot-cache" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ci/package-lock.json
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: ci
+      - name: npm run test:unit
+        run: npm run test:unit
+        working-directory: ci
+      - name: npm run test:godot
+        run: npm run test:godot
+        working-directory: ci
+      - name: npm run build
+        run: npm run build
+        working-directory: ci
+      - name: npm run test:e2e
+        run: npm run test:e2e
+        working-directory: ci

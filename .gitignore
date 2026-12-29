@@ -33,3 +33,5 @@ addons/gdai-mcp-plugin*
 .wrangler/
 __pycache__/
 *.log
+# test tooling
+node_modules/

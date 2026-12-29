@@ -17,3 +17,14 @@ Needs Godot 4.7.2 with web export templates (on PATH as `godot`) and [uv](https:
 bash deploy/prepare.sh          # deploy/public + precompressed wasm
 cd deploy && npx wrangler deploy
 ```
+
+## Testing & CI
+
+```bash
+cd ci && npm ci && npx playwright install chromium
+npm test
+```
+
+Requires Godot 4.7 on `PATH` (or set `GODOT`). `npm test` runs static project and Worker checks, compiles every GDScript, runs the headless gameplay tests, exports the web build and smoke-tests it in headless Chromium on desktop and mobile. The Godot engine version is pinned in `ci/install_godot.py` and upgraded manually.
+
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks on every push to `main` and every pull request. No secrets are needed. Dependabot (`.github/dependabot.yml`) checks for updates monthly, groups minor and patch updates into one PR and keeps major updates separate.
